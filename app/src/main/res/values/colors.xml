@@ -3,4 +3,7 @@
     <!-- Station background; the window shows it before Compose draws, so there is no light flash. -->
     <color name="station_background">#09090B</color>
     <color name="station_steel">#9FB0C4</color>
+    <!-- App icon only: the mark's background and its lit power lamp, as in the website's favicon. -->
+    <color name="station_panel">#131316</color>
+    <color name="station_lamp">#FF4A50</color>
 </resources>

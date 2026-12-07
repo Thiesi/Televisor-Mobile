@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder: a screen outline in steel blue, inside the 66 dp safe zone. -->
+<!-- The Fernseher mark (the website's favicon): a TV set with its power lamp lit, in the station's
+     steel blue. Drawn on the 108 dp adaptive canvas, centred inside the 66 dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M34,38h40a4,4 0,0 1,4 4v24a4,4 0,0 1,-4 4h-40a4,4 0,0 1,-4 -4v-24a4,4 0,0 1,4 -4zM44,77h20"
+        android:pathData="M32,34h44v30h-44z"
         android:strokeWidth="4"
-        android:strokeColor="@color/station_steel"
-        android:strokeLineCap="round" />
+        android:strokeColor="@color/station_steel" />
+    <path
+        android:pathData="M54,64v8M46,72h16"
+        android:strokeWidth="4"
+        android:strokeColor="@color/station_steel" />
+    <path
+        android:pathData="M69,58m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"
+        android:fillColor="@color/station_lamp" />
 </vector>
