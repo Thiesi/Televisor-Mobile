@@ -24,3 +24,7 @@ CLAUDE.local.md
 .codebase-memory/
 .tooling/
 __pycache__/
+
+# Roborazzi's comparison output when a screenshot differs (references themselves are tracked)
+*_compare.png
+*_actual.png
