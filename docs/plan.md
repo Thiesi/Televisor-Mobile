@@ -59,6 +59,7 @@ These carry over from the website and the station. They are not up for trade-off
 | Module layout | `app`, `tv`, `core:api`, `core:data`, `core:ui`. Features are packages inside `app` and `tv`, not modules of their own: the phone and the TV share data and tokens, not screens. A module is created when its first code arrives. | 2026-12-07 |
 | Tests | JVM: JUnit, Robolectric and Roborazzi screenshot tests (reference images in the repo, compared in CI). Robolectric runs SDK 34, because SDK 35+ under Robolectric needs Java 21; emulator journeys cover API 35 and 36. | 2026-12-07 |
 | Backup | Off until the settings exist (M2.8); then line-up and picks are backed up, the sign-in token never | 2026-12-07 |
+| App icon | The website's Fernseher mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
 
 ## 4. Open questions
 
@@ -101,7 +102,7 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 | 0.1 | ~~Repo, name/ID and account type decided~~ | Done 2026-12-05/07; Play account creation date still to check |
 | 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `tools/check.sh build` green. *Built 2026-12-07.* |
 | 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen. *Built 2026-12-07.* |
-| 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Components built 2026-12-07; icon open.* |
+| 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Built 2026-12-07; icon decided the same day.* |
 | 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play |
 
 ### M2: Phone app, read-only and without an account
