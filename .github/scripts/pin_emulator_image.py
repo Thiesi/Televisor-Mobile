@@ -58,7 +58,8 @@ def main() -> None:
     sdk = Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
     image = sdk / f"system-images/android-{api}/google_apis/x86_64"
 
-    version = subprocess.check_output([str(sdk / "emulator/emulator"), "-version"], text=True)
+    # -no-window: without it the emulator loads its audio and window libraries, absent on CI hosts.
+    version = subprocess.check_output([str(sdk / "emulator/emulator"), "-no-window", "-version"], text=True)
     if f"(build_id {EMULATOR_BUILD})" not in version:
         raise SystemExit(f"emulator is not the pinned build {EMULATOR_BUILD}:\n{version}")
 
