@@ -77,9 +77,9 @@ dependencies {
 // group rule ("androidx.*"). Transitive dependencies are where this drifts; CI runs this check.
 val checkLicenceCoverage by tasks.registering {
     group = "verification"
-    description = "Fails when a release runtime artifact isn't covered by assets/licenses/oss_licenses.json."
+    description = "Fails when a release runtime artifact isn't covered by assets/licenses/oss_licenses.json, or a licence text it names is missing."
     val list = layout.projectDirectory.file("src/main/assets/licenses/oss_licenses.json")
-    inputs.file(list)
+    inputs.dir(layout.projectDirectory.dir("src/main/assets/licenses"))
     notCompatibleWithConfigurationCache("Resolves releaseRuntimeClasspath when run.")
     doLast {
         @Suppress("UNCHECKED_CAST")
@@ -89,6 +89,10 @@ val checkLicenceCoverage by tasks.registering {
         val shipped = configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
             .mapNotNull { it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier }
             .map { "${it.group}:${it.module}" }.toSortedSet()
+        val texts = entries.flatMap { (it["texts"] as List<*>).map { t -> t.toString() } }.toSortedSet()
+        val missingTexts = texts.filter { !list.asFile.resolveSibling(it).isFile }
+        if (missingTexts.isNotEmpty()) throw GradleException(
+            "Licence texts named in oss_licenses.json but missing next to it:\n" + missingTexts.joinToString("\n"))
         val missing = shipped.filter { id -> rules.none { it.matches(id) } }
         if (missing.isNotEmpty()) throw GradleException(
             "Not in the licence list (src/main/assets/licenses/oss_licenses.json):\n" + missing.joinToString("\n"))

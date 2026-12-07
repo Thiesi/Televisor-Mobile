@@ -100,9 +100,9 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 | Slice | Content | Done when |
 |---|---|---|
 | 0.1 | ~~Repo, name/ID and account type decided~~ | Done 2026-12-05/07; Play account creation date still to check |
-| 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `tools/check.sh build` green. *Built 2026-12-07.* |
-| 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen. *Built 2026-12-07.* |
-| 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Built 2026-12-07; icon decided the same day.* |
+| 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `tools/check.sh build` green. *Done 2026-12-07.* |
+| 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen. *Done 2026-12-07* (build gate, journeys on API 35 and 36; the gate also green on the test runner). |
+| 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Done 2026-12-07*, icon decided the same day. M0's code reviewed afresh the same day; the findings that held up are fixed. |
 | 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play |
 
 ### M2: Phone app, read-only and without an account

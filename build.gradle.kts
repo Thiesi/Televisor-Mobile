@@ -19,8 +19,13 @@ subprojects {
         }
         tasks.withType<Test>().configureEach {
             dependsOn(syncJars)
+            // The jar's name is the input, not its absolute path, so cached results are reused across
+            // checkouts and hosts.
+            inputs.files(androidAll).withPropertyName("robolectricAndroidAll").withPathSensitivity(PathSensitivity.NAME_ONLY)
             systemProperty("robolectric.offline", "true")
-            systemProperty("robolectric.dependency.dir", jarDir.get().asFile.absolutePath)
+            jvmArgumentProviders.add(object : CommandLineArgumentProvider {
+                override fun asArguments() = listOf("-Drobolectric.dependency.dir=${jarDir.get().asFile.absolutePath}")
+            })
         }
     }
 }

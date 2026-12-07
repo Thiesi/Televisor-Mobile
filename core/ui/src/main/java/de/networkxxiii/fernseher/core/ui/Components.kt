@@ -37,12 +37,28 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.toUpperCase
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val LampShape = RoundedCornerShape(2.dp)
+
+/**
+ * Upper case in the language the strings come from (German or English), never in the system's: a
+ * phone set to Turkish shows the German strings and must not turn "Teilen" into "TEİLEN".
+ */
+@Composable
+private fun String.uppercaseForUi(): String =
+    uppercase(java.util.Locale.forLanguageTag(stringResource(R.string.ui_locale)))
+
+/** Draws a vertical edge bar on the start side (left, or right in right-to-left layouts). */
+private fun Modifier.startEdge(color: Color?, width: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    if (color != null) {
+        val w = width.toPx()
+        val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
+        drawRect(color, topLeft = Offset(x, 0f), size = Size(w, size.height))
+    }
+}
 private val PanelGradient = Brush.verticalGradient(listOf(Color(0xFF17171B), Color(0xFF111114)))
 
 /**
@@ -71,7 +87,7 @@ fun OnAirLamp(modifier: Modifier = Modifier) {
             .border(1.dp, StationColors.OnAirLit, LampShape)
             .padding(horizontal = 7.dp, vertical = 1.dp),
     ) {
-        Text(label.toUpperCase(LocaleList.current), style = LampLabel, color = Color.White)
+        Text(label.uppercaseForUi(), style = LampLabel, color = Color.White)
     }
 }
 
@@ -154,9 +170,7 @@ fun InfoChip(text: String, modifier: Modifier = Modifier, tone: ChipTone = ChipT
  * uncoloured or unknown genre, so rows stay aligned. The colour is never the only signal: callers
  * also put the genre's name into the row's semantics.
  */
-fun Modifier.genreEdge(color: Color?): Modifier = drawBehind {
-    if (color != null) drawRect(color, size = Size(Spacing.GenreEdge.toPx(), size.height))
-}.padding(start = Spacing.GenreEdge)
+fun Modifier.genreEdge(color: Color?): Modifier = startEdge(color, Spacing.GenreEdge).padding(start = Spacing.GenreEdge)
 
 /** A panel with the station's subtle gradient and a line edge. */
 @Composable
@@ -185,7 +199,7 @@ fun StationButton(
     // One line, like the website's buttons: a label never breaks inside a word. Rows of buttons wrap
     // as a whole (FlowRow) at large font sizes instead.
     val label: @Composable () -> Unit = {
-        Text(text.toUpperCase(LocaleList.current), style = ControlLabel, softWrap = false, maxLines = 1)
+        Text(text.uppercaseForUi(), style = ControlLabel, softWrap = false, maxLines = 1)
     }
     val padding = PaddingValues(horizontal = Spacing.L, vertical = 10.dp)
     val sized = modifier.heightIn(min = Spacing.Touch)
@@ -236,7 +250,7 @@ fun Notice(text: String, modifier: Modifier = Modifier, warning: Boolean = false
         color = StationColors.Text,
         modifier = modifier
             .background(StationColors.BackgroundRaised)
-            .drawBehind { drawRect(edge, size = Size(3.dp.toPx(), size.height)) }
+            .startEdge(edge, 3.dp)
             .padding(start = 3.dp)
             .padding(horizontal = Spacing.L, vertical = Spacing.M),
     )

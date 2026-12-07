@@ -6,4 +6,6 @@
     <string name="genre_chosen">Filter aktiv</string>
     <!-- Read by TalkBack after a left-out genre chip. -->
     <string name="genre_left_out">ausgelassen</string>
+    <!-- The language of these strings, for upper-casing labels (lamp, buttons). Not shown. -->
+    <string name="ui_locale">de</string>
 </resources>

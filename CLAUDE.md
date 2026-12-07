@@ -52,7 +52,7 @@ The binding rules are NETWORK XXIII's `DESIGN.md` (location in `CLAUDE.local.md`
 - Dark only. Colours (from the website's CSS):
   - background `#09090b`, `#0e0e11`, panel `#131316`, lines `#2a2a30`, field edges `#6e6e7a`;
   - text `#d4d4d8`, muted `#9696a2`;
-  - **red** `#cd2127` (lit lamp `#ff4a50`) **only** for the "on air now" lamp;
+  - **red** `#cd2127` (lit lamp `#ff4a50`) **only** for the "on air now" lamp, and for the lit power lamp in the app icon (the website's Fernseher mark; owner's decision, 2026-12-07). Never for errors;
   - **amber** `#e0b04a` for warnings and conflicts;
   - **steel blue** `#9fb0c4` for controls, links and line work (ink on it: `#0a0d12`);
   - **green** `#5ad0a0` only for measured readings.

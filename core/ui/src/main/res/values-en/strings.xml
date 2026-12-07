@@ -3,4 +3,5 @@
     <string name="lamp_on_now">On now</string>
     <string name="genre_chosen">filter on</string>
     <string name="genre_left_out">left out</string>
+    <string name="ui_locale">en</string>
 </resources>

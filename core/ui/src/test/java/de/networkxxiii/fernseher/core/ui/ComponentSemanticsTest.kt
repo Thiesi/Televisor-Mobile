@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +55,15 @@ class ComponentSemanticsTest {
         chip.assertIsOff().assertHasClickAction().assertHeightIsAtLeast(Spacing.Touch)
         chip.performClick()
         chip.assertIsOn().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "ausgelassen"))
+    }
+
+    @Test
+    @Config(qualifiers = "tr")
+    fun labelsAreUpperCasedInTheStringsLanguageNotTheSystems() {
+        // A Turkish phone gets the German strings; Turkish upper-casing would turn "i" into "İ".
+        assertEquals("tr", java.util.Locale.getDefault().language)
+        compose.setContent { FernseherTheme { StationButton("Teilen", onClick = {}) } }
+        compose.onNodeWithText("TEILEN").assertExists()
     }
 
     @Test
