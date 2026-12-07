@@ -1,0 +1,165 @@
+# Fernseher for Android: build plan
+
+**Status:** version 1.0, 2026-12-07. Nothing of the app is built yet. The server side (the JSON API, milestone M1) is built and live.
+**Approval:** each milestone starts only when Thiesi, the owner, says so.
+**Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Fernseher website's repo and requested from its developer.
+
+## 1. Goal
+
+A native Android app for phones and Android TV, backed by Fernseher. The aim: "probably the first *really* useful Android EPG app". German EPG apps today are mostly ad-funded magazine apps. Fernseher already has what they lack:
+
+- no ads, no tracking, no third-party SDKs;
+- your own line-up, regional variants and hidden genres;
+- a planner that resolves overlaps with reruns and the Mediathek;
+- direct Mediathek streams, with all languages for arte and ZDF;
+- review links where they are reliable.
+
+The app adds what a website does poorly:
+
+- reminders before picked programmes;
+- one tap from a programme to the stream in VLC or another player;
+- a home-screen widget;
+- working offline;
+- the guide on the TV itself.
+
+## 2. Principles
+
+These carry over from the website and the station. They are not up for trade-off.
+
+1. **Works without an account**, like the website. Signing in only adds sync.
+2. **Built so other people *could* use it**, even if no one ever does. That includes Android TV, which is tested on emulators.
+3. **Only reliable data gets a colour or a link**, as on the website.
+4. **No tracking and no third-party SDKs.** No Firebase, no analytics, no crash reporters that phone home. Reminders are local alarms, so no push is needed.
+5. **No live TV through Fernseher.** Passing on DVB reception would be rebroadcasting. The broadcasters' own public live streams may be *linked*, like the Mediathek.
+6. **No broadcaster logos or names in the app's branding.** Nothing should look like an official ARD or ZDF app. Channel names as plain text in the guide are fine, as on the website.
+7. **Station design rules** (NETWORK XXIII's DESIGN.md):
+   - dark only ("Raza");
+   - red only for the "on air" lamp;
+   - amber for warnings and conflicts;
+   - steel blue for controls;
+   - green only for measured readings;
+   - the genre palette from the website.
+8. **One source of truth.** Planning, Mediathek matching, genres, reruns and review links stay on the server. The app shows what the API returns and does not re-implement them. Where the app must apply a rule itself (genre and text filters on its offline cache), it follows the website's rules exactly, and tests check that it lists the same programmes as the website.
+
+## 3. Decisions
+
+| Topic | Decision | Date |
+|---|---|---|
+| Android TV | In scope | 2026-12-05 |
+| Account | Optional; the app works without one | 2026-12-05 |
+| Stack | Native Kotlin + Jetpack Compose (Material 3); Compose for TV (`androidx.tv`) for TV. minSdk 26, target/compileSdk 36. OkHttp, kotlinx.serialization, coroutines/Flow, DataStore, Keystore-backed vault, Room for the offline cache. No DI framework. | 2026-12-05 |
+| Sign-in | The station's existing login in a Custom Tab, code + PKCE. Fernseher's server exchanges the code and issues its **own** revocable app token. TV: pairing with a short code confirmed on the website, because the login service has no device flow. | 2026-12-05 |
+| Reminders | Local alarms (AlarmManager / WorkManager), no push | 2026-12-05 |
+| Exact alarms | Ask once, with an explanation; without the permission, reminders may come a few minutes early | 2026-12-05 |
+| Release flow | CI builds an unsigned AAB; the owner signs it locally with the upload key; Play App Signing holds the app key. Signing material never enters the repo, CI or any agent. | 2026-12-05 |
+| Repository | This public repo, `Thiesi/Fernseher-Mobile`, BSD 2-Clause. The API stays in the website's repo. | 2026-12-07 |
+| Name and ID | App name "Fernseher", application ID `de.networkxxiii.fernseher` (permanent after the first Play upload); icon designed in M0 within the station rules | 2026-12-05 |
+| Play account | Personal developer account. Google's closed-test rule (12 testers, 14 continuous days before the first production release) applies if the account was created after 13 November 2023; to be checked in M0, and M7 planned around it. | 2026-12-05 |
+
+## 4. Open questions
+
+None at the moment. New questions for the owner go here.
+
+## 5. Architecture
+
+### 5.1 The API (server side, built)
+
+Base URL `https://fernseher.networkxxiii.de/api/v1/`. The OpenAPI schema is at `/api/v1/openapi.json`; contract tests check it in both repos.
+
+- Endpoints: `GET /api/v1/` (index: days available, `archive_first`), `channels`, `genres?lang=`, `days/{date}`, `events/{id}`, `media/{id}/stream[?q=]`, `search?q=&g=[&when=past]`, `POST plan`.
+- Answers set no cookie, carry `X-Fernseher-API: 1`, and errors (429 included) are JSON.
+- **Daily bundles:** the app syncs whole broadcast days (all channels), not cells. The EPG reaches about 30 days ahead; the first 8–9 days carry descriptions (about 150 KB gzipped each), later ones only titles and times (about 27 KB each). A full sync is about 30 requests and 2 MB; afterwards most days answer 304 thanks to `ETag` / `If-None-Match`. Sync the days the index lists, nearest first, and spread the requests so the app stays well below the API's per-IP rate limit.
+- **Anonymous use sends nothing personal.** The app downloads all channels and applies line-up, variants and hidden genres on the device. The one exception is the plan: computing it sends the picked programme ids, which the server does not store.
+- **Genre-only searches over the whole range are slow on the server** (1–2 s). With a cache, the app filters genres locally.
+- **Still to build on the server:** app tokens and `/api/v1/me/…` sync (M4), TV pairing (M6).
+
+### 5.2 App
+
+- **Modules:**
+  - `app` (phone);
+  - `tv` (Android TV);
+  - `core/api` (client + DTOs);
+  - `core/data` (repository, offline cache, sync);
+  - `core/ui` (station tokens, components);
+  - `feature/*` (guide, programme, planner, settings, widget).
+- **Offline cache:** Room, about 10,000 programmes per week.
+- **Streams:** an `ACTION_VIEW` intent with the stream URL and its video MIME type, so the user's player opens it (VLC, mpv, the system player). For arte and ZDF the API returns the all-language HLS master; for others, the best MP4.
+- **Links:** App Links for `https://fernseher.networkxxiii.de/event/…` and `/channel/…` open in the app when it is installed (M3).
+
+## 6. Milestones
+
+Each slice is one reviewable piece. A slice is done when it is merged with tests and checked on an emulator (or on the owner's phone where stated).
+
+### M0: Foundations
+
+| Slice | Content | Done when |
+|---|---|---|
+| 0.1 | ~~Repo, name/ID and account type decided~~ | Done 2026-12-05/07; Play account creation date still to check |
+| 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `./gradlew build` green |
+| 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen |
+| 0.4 | `core/ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English | Screenshot test of a component sheet |
+| 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play |
+
+### M2: Phone app, read-only and without an account
+
+| Slice | Content | Done when |
+|---|---|---|
+| 2.1 | App shell: navigation (Now · Guide · Search · Planner · Settings), edge-to-edge, German and English, TalkBack labels | Journey test runs through all tabs |
+| 2.2 | API client, Room cache, sync: on start, on pull-to-refresh, and daily in the background. ETag-aware. Stale-data banner like the website's. | Works in flight mode after one sync |
+| 2.3 | **Now:** now and next on your channels, with the red on-air lamp | Screenshot tests |
+| 2.4 | **Guide:** grid (time × channels, horizontal scroll, "now" line, genre edge) and list view; days back and forward | Smooth on a mid-range emulator profile |
+| 2.5 | **Channel page:** one channel's day with the genre and text filters | Same programmes as the website |
+| 2.6 | **Programme page:** details, other airings, Mediathek links. "Play" hands the stream to a player; "Open in the Mediathek" opens it in the browser. Review links. | Opens VLC with an arte master on an emulator |
+| 2.7 | **Search** and genre chips (chosen and left-out genres, as on the website) | Same hits as the website |
+| 2.8 | **Settings:** line-up (order, hide, regional variant) and hidden genres, stored on the device | Changes show at once in all views |
+| 2.9 | **Archive:** past days on demand (`days/{date}` since `archive_first`), archive search (`search?when=past`), earlier airings and "last confirmed" / "removed" | Same as the website's archive |
+| 2.10 | Internal testing release; the owner uses it | Feedback recorded |
+
+### M3: Planner, reminders and links
+
+| Slice | Content | Done when |
+|---|---|---|
+| 3.1 | Picks stored on the device; plan from `POST plan`; conflict view like the website's | Same plan as the website |
+| 3.2 | Reminders: a notification N minutes before, with the notification channel and permission flow; exact-alarm request with fallback; rescheduled after reboot and after an EPG change | Emulator test across reboot and time shift |
+| 3.3 | Reminder actions: "Open", "Play in the Mediathek", "Snooze" | Journey test |
+| 3.4 | App Links: website links open in the app; planner share links (`?sel=`) import picks | `adb` App Link verification passes |
+
+### M4: Account and sync
+
+| Slice | Content | Done when |
+|---|---|---|
+| 4.1 | Server (website repo): app tokens, `/app/callback`, `POST /api/v1/auth/token`, token list on the account page | Server tests |
+| 4.2 | App sign-in: Custom Tab with PKCE; App Link back; token in the Keystore vault; sign out | Works against production |
+| 4.3 | Sync of line-up, hidden genres and picks via `/api/v1/me/…`, following the website's first-sign-in rules | Change on the phone shows on the website, and the reverse |
+| 4.4 | Privacy page and manual updated | Texts live |
+
+### M5: Home-screen widget
+
+| Slice | Content | Done when |
+|---|---|---|
+| 5.1 | Glance widget: now and next on chosen channels, tap opens the programme | Updates at programme boundaries without draining the battery |
+| 5.2 | Second widget, "my next picks" | Screenshot tests at three sizes |
+
+### M6: Android TV
+
+| Slice | Content | Done when |
+|---|---|---|
+| 6.1 | `tv` module: Compose for TV shell, D-pad focus everywhere, Leanback launcher entry, banner art | Runs on the Android TV and Google TV emulators |
+| 6.2 | TV guide: grid with focus-driven scrolling, programme page, Play hands off to an installed player | Remote-only journey test |
+| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once | Pairing test against production |
+| 6.4 | TV reminders as an overlay or notification, if the TV allows it | Emulator check |
+
+### M7: Public release
+
+| Slice | Content | Done when |
+|---|---|---|
+| 7.1 | Store listing de/en, screenshots (phone, TV), content rating, Data safety form, privacy policy link | Listing complete |
+| 7.2 | Closed test, if the account requires it (12 testers, 14 days) | Requirement met |
+| 7.3 | Production release, phone and TV | Live on Play |
+| 7.4 | Optional: F-Droid (no Google dependencies anyway) | Owner decides |
+
+## 7. Later, maybe
+
+- A notice when a picked programme is moved or cancelled, done locally after each sync.
+- Tablet layouts.
+- Casting, if a player hand-off doesn't cover it.

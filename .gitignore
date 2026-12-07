@@ -1,0 +1,26 @@
+# Machine configuration and build outputs
+.gradle/
+.kotlin/
+**/build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys and local secrets: never in the repo, CI or any agent
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+.env
+.env.*
+
+# Private agent notes (infrastructure, contacts, runner terms)
+CLAUDE.local.md
+
+# Agent-local indexes and scratch state
+.codebase-memory/
+.tooling/
+__pycache__/
