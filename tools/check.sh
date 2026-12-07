@@ -38,7 +38,8 @@ step() {
 }
 
 gradle() {
-    ./gradlew --no-configuration-cache --max-workers="$MAX_WORKERS" "${gradle_flags[@]}" "$@"
+    # The guarded expansion keeps an empty array safe under `set -u` on bash before 4.4.
+    ./gradlew --no-configuration-cache --max-workers="$MAX_WORKERS" ${gradle_flags[@]+"${gradle_flags[@]}"} "$@"
 }
 
 build() {
@@ -125,7 +126,7 @@ case "${1:-}" in
         [ $# -eq 4 ] || { echo "usage: $0 runner <clone> <ref> <sha>"; exit 2; }
         runner "$2" "$3" "$4"
         ;;
-    *) sed -n '2,23p' "$0"; exit 2 ;;
+    *) sed -n '2,22p' "$0"; exit 2 ;;
 esac
 
 if [ ${#failed[@]} -ne 0 ]; then
