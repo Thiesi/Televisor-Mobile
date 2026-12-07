@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The red lamp on a programme that is on air now (website: "Läuft"). -->
+    <string name="lamp_on_now">Läuft</string>
+    <!-- Read by TalkBack after a chosen genre chip. -->
+    <string name="genre_chosen">Filter aktiv</string>
+    <!-- Read by TalkBack after a left-out genre chip. -->
+    <string name="genre_left_out">ausgelassen</string>
+</resources>

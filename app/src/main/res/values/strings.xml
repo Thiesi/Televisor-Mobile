@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Fernseher</string>
+    <string name="network_name" translatable="false">NETWORK XXIII</string>
+    <string name="hello_tagline">Das Fernsehprogramm ohne Werbung und ohne Tracking.</string>
+</resources>

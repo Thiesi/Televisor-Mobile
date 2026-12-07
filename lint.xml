@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Dependency updates are reviewed as a compatible toolchain (gradle/libs.versions.toml), not
+         fetched during lint. Every code, security and accessibility warning stays fatal. -->
+    <issue id="AndroidGradlePluginVersion,GradleDependency,NewerVersionAvailable" severity="ignore" />
+    <!-- AGP 8.13 supports compileSdk and targetSdk 36 at most; a newer SDK installed on a host
+         must not fail the gate. Reassess with the next AGP. -->
+    <issue id="OldTargetApi">
+        <ignore path="**/build.gradle.kts" />
+    </issue>
+</lint>

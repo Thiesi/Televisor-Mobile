@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Station background; the window shows it before Compose draws, so there is no light flash. -->
+    <color name="station_background">#09090B</color>
+    <color name="station_steel">#9FB0C4</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lamp_on_now">On now</string>
+    <string name="genre_chosen">filter on</string>
+    <string name="genre_left_out">left out</string>
+</resources>

@@ -1,6 +1,6 @@
 # Fernseher for Android: build plan
 
-**Status:** version 1.0, 2026-12-07. Nothing of the app is built yet. The server side (the JSON API, milestone M1) is built and live.
+**Status:** version 1.1, 2026-12-07. M0 started on 2026-12-07 (owner's go). The server side (the JSON API, milestone M1) is built and live.
 **Approval:** each milestone starts only when Thiesi, the owner, says so.
 **Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Fernseher website's repo and requested from its developer.
 
@@ -55,6 +55,10 @@ These carry over from the website and the station. They are not up for trade-off
 | Repository | This public repo, `Thiesi/Fernseher-Mobile`, BSD 2-Clause. The API stays in the website's repo. | 2026-12-07 |
 | Name and ID | App name "Fernseher", application ID `de.networkxxiii.fernseher` (permanent after the first Play upload); icon designed in M0 within the station rules | 2026-12-05 |
 | Play account | Personal developer account. Google's closed-test rule (12 testers, 14 continuous days before the first production release) applies if the account was created after 13 November 2023; to be checked in M0, and M7 planned around it. | 2026-12-05 |
+| Toolchain | The one ChitChat Mobile runs in CI: Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2026.06.01, JDK 17. AGP 8.13 supports SDK 36 at most, so SDK, AGP and Kotlin move together. | 2026-12-07 |
+| Module layout | `app`, `tv`, `core:api`, `core:data`, `core:ui`. Features are packages inside `app` and `tv`, not modules of their own: the phone and the TV share data and tokens, not screens. A module is created when its first code arrives. | 2026-12-07 |
+| Tests | JVM: JUnit, Robolectric and Roborazzi screenshot tests (reference images in the repo, compared in CI). Robolectric runs SDK 34, because SDK 35+ under Robolectric needs Java 21; emulator journeys cover API 35 and 36. | 2026-12-07 |
+| Backup | Off until the settings exist (M2.8); then line-up and picks are backed up, the sign-in token never | 2026-12-07 |
 
 ## 4. Open questions
 
@@ -76,28 +80,28 @@ Base URL `https://fernseher.networkxxiii.de/api/v1/`. The OpenAPI schema is at `
 ### 5.2 App
 
 - **Modules:**
-  - `app` (phone);
-  - `tv` (Android TV);
-  - `core/api` (client + DTOs);
-  - `core/data` (repository, offline cache, sync);
-  - `core/ui` (station tokens, components);
-  - `feature/*` (guide, programme, planner, settings, widget).
+  - `app` (phone; features as packages: guide, programme, planner, settings, widget);
+  - `tv` (Android TV, M6);
+  - `core:api` (client + DTOs, M2.2);
+  - `core:data` (repository, offline cache, sync, M2.2);
+  - `core:ui` (station tokens, fonts, components).
+- **Checks:** `tools/check.sh` is the one gate script, run by CI and by the heavy test runner: unit tests, screenshot comparison, debug and R8 release builds, lint (warnings are errors), unsigned release bundle, licence check, test APK. Emulator journeys run in CI on pinned API 35 and 36 images (`.github/scripts/pin_emulator_image.py`), in UTC.
 - **Offline cache:** Room, about 10,000 programmes per week.
 - **Streams:** an `ACTION_VIEW` intent with the stream URL and its video MIME type, so the user's player opens it (VLC, mpv, the system player). For arte and ZDF the API returns the all-language HLS master; for others, the best MP4.
 - **Links:** App Links for `https://fernseher.networkxxiii.de/event/…` and `/channel/…` open in the app when it is installed (M3).
 
 ## 6. Milestones
 
-Each slice is one reviewable piece. A slice is done when it is merged with tests and checked on an emulator (or on the owner's phone where stated).
+Each slice is one reviewable piece. A slice is done when it is committed with tests, CI is green, and it is checked on an emulator (or on the owner's phone where stated).
 
 ### M0: Foundations
 
 | Slice | Content | Done when |
 |---|---|---|
 | 0.1 | ~~Repo, name/ID and account type decided~~ | Done 2026-12-05/07; Play account creation date still to check |
-| 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `./gradlew build` green |
-| 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen |
-| 0.4 | `core/ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English | Screenshot test of a component sheet |
+| 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `tools/check.sh build` green. *Built 2026-12-07.* |
+| 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen. *Built 2026-12-07.* |
+| 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Components built 2026-12-07; icon open.* |
 | 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play |
 
 ### M2: Phone app, read-only and without an account
