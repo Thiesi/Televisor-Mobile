@@ -151,7 +151,7 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 |---|---|---|
 | 6.1 | `tv` module: Compose for TV shell, D-pad focus everywhere, Leanback launcher entry, banner art | Runs on the Android TV and Google TV emulators |
 | 6.2 | TV guide: grid with focus-driven scrolling, programme page, Play hands off to an installed player | Remote-only journey test |
-| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once. Next to the typed code, the TV shows a QR code that opens `https://fernseher.networkxxiii.de/pair` with the code filled in, so a scan and one tap on the phone sign the TV in | Pairing test against production, by typed code and by QR code |
+| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once. Next to the typed code, the TV shows a QR code that opens `https://fernseher.networkxxiii.de/pair?code=…` with the code filled in, so a scan and one tap on the phone sign the TV in. The code only pre-fills the form: the page names the device and the signed-in user confirms, so a planted QR code can't pair silently. Codes: 8 characters without look-alikes (no 0/O, 1/I/L), shown as two groups of four; matching ignores case, spaces and dashes | Pairing test against production, by typed code and by QR code |
 | 6.4 | TV reminders as an overlay or notification, if the TV allows it | Emulator check |
 
 ### M7: Public release
