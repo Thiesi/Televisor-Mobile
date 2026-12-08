@@ -48,7 +48,7 @@ These carry over from the website and the station. They are not up for trade-off
 | Android TV | In scope | 2026-12-05 |
 | Account | Optional; the app works without one | 2026-12-05 |
 | Stack | Native Kotlin + Jetpack Compose (Material 3); Compose for TV (`androidx.tv`) for TV. minSdk 26, target/compileSdk 36. OkHttp, kotlinx.serialization, coroutines/Flow, DataStore, Keystore-backed vault, Room for the offline cache. No DI framework. | 2026-12-05 |
-| Sign-in | The station's existing login in a Custom Tab, code + PKCE. Fernseher's server exchanges the code and issues its **own** revocable app token. TV: pairing with a short code confirmed on the website, because the login service offers no device flow (its software could, but it isn't enabled and none is planned). If the browser is already signed in, the Custom Tab may finish without showing a login page. | 2026-12-05, updated 2026-12-08 |
+| Sign-in | The station's existing login in a Custom Tab, code + PKCE. Fernseher's server exchanges the code and issues its **own** revocable app token. TV: Fernseher's own pairing, final (owner's decision, 2026-12-08), not the login service's device flow: the experience is the same, it is less work, Fernseher's app tokens outlive the login service's refresh tokens, and after pairing nothing depends on the login service. Revisit only if a second station app needs TV sign-in. If the browser is already signed in, the Custom Tab may finish without showing a login page. | 2026-12-05, updated 2026-12-08 |
 | Reminders | Local alarms (AlarmManager / WorkManager), no push | 2026-12-05 |
 | Exact alarms | Ask once, with an explanation; without the permission, reminders may come a few minutes early | 2026-12-05 |
 | Release flow | CI builds an unsigned AAB; the owner signs it locally with the upload key; Play App Signing holds the app key. Signing material never enters the repo, CI or any agent. | 2026-12-05 |
@@ -151,7 +151,7 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 |---|---|---|
 | 6.1 | `tv` module: Compose for TV shell, D-pad focus everywhere, Leanback launcher entry, banner art | Runs on the Android TV and Google TV emulators |
 | 6.2 | TV guide: grid with focus-driven scrolling, programme page, Play hands off to an installed player | Remote-only journey test |
-| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once | Pairing test against production |
+| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once. Next to the typed code, the TV shows a QR code that opens `https://fernseher.networkxxiii.de/pair` with the code filled in, so a scan and one tap on the phone sign the TV in | Pairing test against production, by typed code and by QR code |
 | 6.4 | TV reminders as an overlay or notification, if the TV allows it | Emulator check |
 
 ### M7: Public release
