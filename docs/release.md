@@ -14,8 +14,10 @@ keytool -genkeypair -v -keystore fernseher-upload.jks -alias upload \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-When you create the app in the Play Console, choose Play App Signing (Google generates and holds the
-app signing key) and register this key as the upload key.
+Nothing needs registering beforehand. New apps use Play App Signing by default: when you create the
+first release (e.g. Test and release → Testing → Internal testing → Create new release), the release
+page shows Play App Signing with a Google-generated app signing key. Keep that default; don't use
+"Change app signing key". The first bundle you upload signed with this key makes it the upload key.
 
 The certificate's public SHA-256 fingerprint of the **app signing key** (Play Console → Test and
 release → App integrity) goes into `assetlinks.json` on the website for App Links (M3). It is public;
