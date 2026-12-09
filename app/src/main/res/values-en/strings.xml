@@ -25,4 +25,13 @@
     <string name="sync_failed_offline">The last sync didn’t work: no connection.</string>
     <string name="sync_failed_busy">The last sync didn’t work: Fernseher had too many requests. Please try again later.</string>
     <string name="sync_failed_server">The last sync didn’t work: Fernseher didn’t answer properly. Please try again later.</string>
+
+    <string name="now_nothing">There is no programme data for this time.</string>
+    <string name="now_gap">No programme data</string>
+    <string name="now_next">Next</string>
+    <plurals name="now_minutes_left">
+        <item quantity="one">%1$d min left</item>
+        <item quantity="other">%1$d min left</item>
+    </plurals>
+    <string name="now_time_range">%1$s to %2$s</string>
 </resources>

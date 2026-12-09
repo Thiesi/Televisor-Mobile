@@ -29,4 +29,14 @@
     <string name="sync_failed_offline">Der letzte Abgleich ging nicht: keine Verbindung.</string>
     <string name="sync_failed_busy">Der letzte Abgleich ging nicht: Fernseher hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>
     <string name="sync_failed_server">Der letzte Abgleich ging nicht: Fernseher hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
+
+    <!-- Now -->
+    <string name="now_nothing">Für diese Zeit gibt es keine Programmdaten.</string>
+    <string name="now_gap">Keine Programmdaten</string>
+    <string name="now_next">Danach</string>
+    <plurals name="now_minutes_left">
+        <item quantity="one">noch %1$d Min.</item>
+        <item quantity="other">noch %1$d Min.</item>
+    </plurals>
+    <string name="now_time_range">%1$s bis %2$s</string>
 </resources>

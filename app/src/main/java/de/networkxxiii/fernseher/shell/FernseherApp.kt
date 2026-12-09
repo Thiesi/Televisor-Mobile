@@ -30,6 +30,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.now.NowScreen
 import de.networkxxiii.fernseher.core.ui.StationColors
 import java.time.Instant
 
@@ -100,7 +101,7 @@ fun FernseherApp(
 @Composable
 private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit) {
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
-        composable<NowRoute> { PlaceholderScreen(Tab.Now, status, now, onRefresh) }
+        composable<NowRoute> { NowScreen(status, now, onRefresh) }
         composable<GuideRoute> { PlaceholderScreen(Tab.Guide, status, now, onRefresh) }
         composable<SearchRoute> { PlaceholderScreen(Tab.Search, status, now, onRefresh) }
         composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }

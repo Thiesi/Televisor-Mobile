@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -37,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -254,4 +258,44 @@ fun Notice(text: String, modifier: Modifier = Modifier, warning: Boolean = false
             .padding(start = 3.dp)
             .padding(horizontal = Spacing.L, vertical = Spacing.M),
     )
+}
+
+/** The website's test card bars (fernseher.css `.testcard .bars`): decoration, never data. */
+private val TestCardBars = listOf(
+    Color(0xFF8D8D93), Color(0xFF8E8A4C), Color(0xFF4C8A8E), Color(0xFF4F8752),
+    Color(0xFF85508A), Color(0xFF8A4D4F), Color(0xFF4D5490),
+)
+
+/**
+ * What a view shows when it has nothing to show (DESIGN.md: a test card with its note, never an empty
+ * panel): seven colour bars and the note, with an optional action below.
+ */
+@Composable
+fun TestCard(note: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(
+        modifier
+            .semantics(mergeDescendants = true) { }
+            .border(1.dp, StationColors.Line)
+            .background(StationColors.BackgroundRaised)
+            .padding(bottom = Spacing.Xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.M),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clearAndSetSemantics { },
+        ) {
+            TestCardBars.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
+        }
+        Text(
+            note,
+            style = MaterialTheme.typography.bodyLarge,
+            color = StationColors.Text,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = Spacing.L),
+        )
+        action?.invoke()
+    }
 }
