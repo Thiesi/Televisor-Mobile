@@ -13,6 +13,7 @@ import de.networkxxiii.fernseher.core.data.Programme
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -31,10 +32,16 @@ class GuideViewModel(app: Application, private val handle: SavedStateHandle) : A
     private val data = FernseherData.get(app)
     val clock = data.clock
 
-    /** The broadcast day shown, as an epoch day; today's when the guide first opens. */
-    val day: StateFlow<LocalDate> = handle.getStateFlow(DAY, today().toEpochDay())
-        .map(LocalDate::ofEpochDay)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, today())
+    /** Today's broadcast day, moved on by the screen's clock ([follow]). */
+    private val today = MutableStateFlow(today())
+
+    /**
+     * The broadcast day shown. Only a day the user chose is kept (as an epoch day); otherwise the guide
+     * follows today, also when it is restored on a later day.
+     */
+    val day: StateFlow<LocalDate> = combine(handle.getStateFlow<Long?>(DAY, null), today) { chosen, t ->
+        chosen?.let(LocalDate::ofEpochDay) ?: t
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, today())
 
     val view: StateFlow<GuideView> = handle.getStateFlow(VIEW, GuideView.Grid.name)
         .map(GuideView::valueOf)
@@ -56,7 +63,11 @@ class GuideViewModel(app: Application, private val handle: SavedStateHandle) : A
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
     fun show(day: LocalDate) {
-        handle[DAY] = day.toEpochDay()
+        handle[DAY] = if (day == today.value) null else day.toEpochDay()
+    }
+
+    fun follow(today: LocalDate) {
+        this.today.value = today
     }
 
     fun show(view: GuideView) {

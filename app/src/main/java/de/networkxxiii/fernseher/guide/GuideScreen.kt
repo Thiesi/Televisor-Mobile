@@ -19,6 +19,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,8 +74,10 @@ fun GuideScreen(
     now: Instant,
     onRefresh: () -> Unit,
     onChannel: (String, LocalDate) -> Unit = { _, _ -> },
+    onProgramme: (Long) -> Unit = {},
     vm: GuideViewModel = viewModel(),
 ) {
+    LaunchedEffect(now) { vm.follow(BroadcastDay.of(now)) }
     val day by vm.day.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
@@ -92,6 +95,7 @@ fun GuideScreen(
         onDay = vm::show,
         onView = vm::show,
         onChannel = onChannel,
+        onProgramme = onProgramme,
     )
 }
 
@@ -109,6 +113,7 @@ fun GuideContent(
     onDay: (LocalDate) -> Unit,
     onView: (GuideView) -> Unit,
     onChannel: (String, LocalDate) -> Unit = { _, _ -> },
+    onProgramme: (Long) -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -224,8 +229,8 @@ fun GuideContent(
                         )
                     }
                 }
-                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize()) { onChannel(it, day) }
-                else -> GuideList(day == today, channels, genres, now) { onChannel(it, day) }
+                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize(), onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
+                else -> GuideList(day == today, channels, genres, now, onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
             }
         }
     }
@@ -242,6 +247,7 @@ private fun GuideList(
     genres: Map<String, Genre>,
     now: Instant,
     onChannel: (String) -> Unit,
+    onProgramme: (Long) -> Unit,
 ) {
     LazyColumn(
         Modifier
@@ -261,7 +267,7 @@ private fun GuideList(
                     )
                 }
             } else {
-                items(shown, key = { it.id }) { p -> ProgrammeItem(p, genres[p.genre], now) }
+                items(shown, key = { it.id }) { p -> ProgrammeItem(p, genres[p.genre], now) { onProgramme(p.id) } }
             }
         }
     }

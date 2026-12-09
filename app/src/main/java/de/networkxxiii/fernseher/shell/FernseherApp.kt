@@ -35,6 +35,7 @@ import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
+import de.networkxxiii.fernseher.programme.ProgrammeScreen
 import de.networkxxiii.fernseher.core.ui.StationColors
 import java.time.Instant
 
@@ -106,11 +107,25 @@ fun FernseherApp(
 @Composable
 private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit) {
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
-        composable<NowRoute> { NowScreen(status, now, onRefresh) }
+        composable<NowRoute> { NowScreen(status, now, onRefresh, onProgramme = { navController.navigate(ProgrammeRoute(it)) }) }
         composable<GuideRoute> {
-            GuideScreen(status, now, onRefresh, onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) })
+            GuideScreen(
+                status, now, onRefresh,
+                onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
+                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+            )
         }
-        composable<ChannelRoute> { ChannelScreen(status, now, onBack = { navController.popBackStack() }) }
+        composable<ChannelRoute> {
+            ChannelScreen(status, now, onBack = { navController.popBackStack() }, onProgramme = { navController.navigate(ProgrammeRoute(it)) })
+        }
+        composable<ProgrammeRoute> {
+            ProgrammeScreen(
+                now,
+                onBack = { navController.popBackStack() },
+                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
+            )
+        }
         composable<SearchRoute> { PlaceholderScreen(Tab.Search, status, now, onRefresh) }
         composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
         composable<SettingsRoute> { PlaceholderScreen(Tab.Settings, status, now, onRefresh) }

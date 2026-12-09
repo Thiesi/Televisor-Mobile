@@ -1,6 +1,7 @@
 package de.networkxxiii.fernseher.now
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -107,7 +108,13 @@ class NowViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun NowScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, vm: NowViewModel = viewModel()) {
+fun NowScreen(
+    status: DataStatus?,
+    now: Instant,
+    onRefresh: () -> Unit,
+    onProgramme: (Long) -> Unit = {},
+    vm: NowViewModel = viewModel(),
+) {
     LaunchedEffect(now) { vm.follow(now) }
     val lineup by vm.lineup.collectAsStateWithLifecycle()
     val programmes by vm.programmes.collectAsStateWithLifecycle()
@@ -115,7 +122,7 @@ fun NowScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, vm: NowV
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     val rows = remember(lineup, programmes, now) { lineup?.let { nowAndNext(it, programmes, now) } }
-    NowContent(rows, genres.associateBy { it.code }, status, now, onRefresh)
+    NowContent(rows, genres.associateBy { it.code }, status, now, onRefresh, onProgramme)
 }
 
 /** The Now view: for every channel of the line-up, what runs now (with the red lamp) and what follows. */
@@ -127,6 +134,7 @@ fun NowContent(
     status: DataStatus?,
     now: Instant,
     onRefresh: () -> Unit,
+    onProgramme: (Long) -> Unit = {},
 ) {
     val pull = rememberPullToRefreshState()
     val syncing = status?.syncing == true
@@ -189,7 +197,7 @@ fun NowContent(
                     }
                 }
                 else -> items(rows, key = { it.channel.key }) { row ->
-                    NowRow(row, genres, now)
+                    NowRow(row, genres, now, onProgramme)
                 }
             }
         }
@@ -197,13 +205,14 @@ fun NowContent(
 }
 
 @Composable
-private fun NowRow(row: NowAndNext, genres: Map<String, Genre>, now: Instant) {
+private fun NowRow(row: NowAndNext, genres: Map<String, Genre>, now: Instant, onProgramme: (Long) -> Unit) {
     val current = row.current
     val genre = current?.genre?.let { genres[it] }
     val edge = genre?.colour?.let(GenreColors::colorFromHex)
     Column(
         Modifier
             .fillMaxWidth()
+            .then((current ?: row.next)?.let { p -> Modifier.clickable { onProgramme(p.id) } } ?: Modifier)
             .hairlineBelow()
             .genreEdge(edge)
             .semantics(mergeDescendants = true) { }

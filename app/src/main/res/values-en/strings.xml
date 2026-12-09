@@ -65,4 +65,36 @@
     </plurals>
     <string name="filter_none">No programme on this day matches the filter.</string>
     <string name="filter_show_all">Show all</string>
+
+    <plurals name="programme_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="programme_min_age">from %1$d</string>
+    <string name="programme_min_age_label">Recommended minimum age: %1$d</string>
+    <string name="programme_removed">This programme was removed from the programme data on %1$s. It was probably not broadcast as listed here.</string>
+    <string name="programme_unconfirmed">The programme data last confirmed this programme on %1$s, well before it started. Late changes may be missing.</string>
+    <string name="programme_confirmed">As listed in the programme data; last confirmed on %1$s.</string>
+    <string name="programme_parallel">Also on at the same time:</string>
+    <string name="programme_no_description">No description was broadcast for this programme.</string>
+    <string name="programme_media_other_airing">From another airing of the same programme.</string>
+    <string name="programme_open_mediathek">Open in the Mediathek</string>
+    <string name="programme_play">Play</string>
+    <string name="programme_play_busy">Fetching the stream …</string>
+    <string name="programme_geo">only in %1$s</string>
+    <string name="programme_no_media">Not found in the Mediathek (yet).</string>
+    <string name="programme_reviews">Reviews</string>
+    <string name="programme_reviews_note">Found by title and year. The reviews are the sites’ own; Fernseher only links to them.</string>
+    <string name="programme_other_airings">Other airings</string>
+    <string name="programme_no_other_airing">No other airing in the programme data.</string>
+    <string name="programme_no_later_airing">No later airing in the programme data.</string>
+    <string name="programme_earlier_airings">Earlier airings</string>
+    <string name="programme_loading">Loading the details …</string>
+    <string name="programme_offline">Without a connection the app shows only what it has stored. The Mediathek and other airings appear once there is a connection again.</string>
+    <string name="programme_failed">The details couldn’t be loaded just now.</string>
+    <string name="programme_gone">This programme is no longer in the programme data.</string>
+    <string name="programme_retry">Try again</string>
+    <string name="programme_play_failed">The stream couldn’t be fetched just now.</string>
+    <string name="programme_no_player">No app on this device can play this stream; VLC, for example, can.</string>
+    <string name="programme_more_channels">+%1$d</string>
 </resources>

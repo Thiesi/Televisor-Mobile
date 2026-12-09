@@ -1,6 +1,7 @@
 package de.networkxxiii.fernseher.guide
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -90,13 +91,14 @@ private val FLAG_CHIPS = listOf(
  * lamp, genre and flags. The programme on air is lighter; one that has ended is dimmed.
  */
 @Composable
-fun ProgrammeItem(p: Programme, genre: Genre?, now: Instant, modifier: Modifier = Modifier) {
+fun ProgrammeItem(p: Programme, genre: Genre?, now: Instant, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val onAir = p.isOnAir(now)
     val past = !p.end.isAfter(now)
     Column(
         modifier
             .fillMaxWidth()
             .then(if (onAir) Modifier.background(OnAirRowBackground) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .hairlineBelow()
             .genreEdge(genre?.colour?.let(GenreColors::colorFromHex))
             .semantics(mergeDescendants = true) { }

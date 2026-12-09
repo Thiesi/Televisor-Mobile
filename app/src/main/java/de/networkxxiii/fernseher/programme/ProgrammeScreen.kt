@@ -1,0 +1,542 @@
+package de.networkxxiii.fernseher.programme
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.toRoute
+import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.core.api.ApiAiring
+import de.networkxxiii.fernseher.core.api.ApiEventDetail
+import de.networkxxiii.fernseher.core.api.ApiException
+import de.networkxxiii.fernseher.core.api.ApiMedia
+import de.networkxxiii.fernseher.core.data.BroadcastDay
+import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.data.Genre
+import de.networkxxiii.fernseher.core.data.Programme
+import de.networkxxiii.fernseher.core.ui.ButtonKind
+import de.networkxxiii.fernseher.core.ui.InfoChip
+import de.networkxxiii.fernseher.core.ui.MonoSmall
+import de.networkxxiii.fernseher.core.ui.Notice
+import de.networkxxiii.fernseher.core.ui.OnAirLamp
+import de.networkxxiii.fernseher.core.ui.Spacing
+import de.networkxxiii.fernseher.core.ui.StationButton
+import de.networkxxiii.fernseher.core.ui.StationCard
+import de.networkxxiii.fernseher.core.ui.StationColors
+import de.networkxxiii.fernseher.core.ui.TimeText
+import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import de.networkxxiii.fernseher.guide.FlagChips
+import de.networkxxiii.fernseher.shell.ProgrammeRoute
+import de.networkxxiii.fernseher.shell.uiLanguage
+import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+
+object ProgrammeTags {
+    const val SCREEN = "screen_programme"
+    const val BACK = "programme_back"
+    const val TITLE = "programme_title"
+    const val STATUS = "programme_status"
+    const val RETRY = "programme_retry"
+    const val MEDIA = "programme_media"
+    const val AIRINGS = "programme_airings"
+    fun play(media: Long) = "programme_play_$media"
+    fun open(media: Long) = "programme_open_$media"
+    fun airing(event: Long) = "programme_airing_$event"
+}
+
+/** Why the details from the server are missing. */
+enum class DetailError { Offline, NotFound, RateLimited, Server }
+
+/** The details: loading, loaded, or missing for a reason. */
+sealed interface Details {
+    data object Loading : Details
+    data class Loaded(val detail: ApiEventDetail) : Details
+    data class Missing(val error: DetailError) : Details
+}
+
+private fun Throwable.toDetailError(): DetailError = when (this) {
+    is ApiException -> when (status) {
+        404 -> DetailError.NotFound
+        429 -> DetailError.RateLimited
+        else -> DetailError.Server
+    }
+    is SerializationException -> DetailError.Server
+    else -> DetailError.Offline
+}
+
+/** The programme from the cache at once, then its details (Mediathek, airings, reviews) from the API. */
+class ProgrammeViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+    private val data = FernseherData.get(app)
+    val id = handle.toRoute<ProgrammeRoute>().id
+
+    val cached: StateFlow<Programme?> = flow { emit(data.guide.programme(id)) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _details = MutableStateFlow<Details>(Details.Loading)
+    val details: StateFlow<Details> = _details.asStateFlow()
+
+    /** Channel names by variant slug, for the airings and the parallel channels. */
+    val names: StateFlow<Map<String, String>> = data.guide.channels
+        .map { list -> list.flatMap { c -> c.variants.map { it.slug to it.name } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _details.value = Details.Loading
+        viewModelScope.launch {
+            _details.value = try {
+                Details.Loaded(data.api.event(id))
+            } catch (e: IOException) {
+                Details.Missing(e.toDetailError())
+            } catch (e: SerializationException) {
+                Details.Missing(e.toDetailError())
+            }
+        }
+    }
+
+    fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
+
+    /** The stream to hand to a player: the all-language one where the broadcaster has it. */
+    suspend fun stream(mediaId: Long): Result<String> = try {
+        Result.success(data.api.stream(mediaId).url)
+    } catch (e: IOException) {
+        Result.failure(e)
+    } catch (e: SerializationException) {
+        Result.failure(e)
+    }
+}
+
+/** What the page shows of a programme: from the details when they are there, else from the cache. */
+private data class Basics(
+    val channel: String,
+    val start: Instant,
+    val end: Instant,
+    val title: String,
+    val subtitle: String,
+    val description: String,
+    val genre: String?,
+    val programme: Programme,
+)
+
+private fun ApiEventDetail.basics() = Basics(
+    channel, start, end, title, subtitle, description, genre,
+    Programme(id, channel, start, end, title, subtitle, description, genre, flags.toSet(), minAge, mediathek, group),
+)
+
+private fun Programme.basics() = Basics(channel, start, end, title, subtitle, description, genre, this)
+
+@Composable
+fun ProgrammeScreen(
+    now: Instant,
+    onBack: () -> Unit,
+    onProgramme: (Long) -> Unit,
+    onChannel: (String, java.time.LocalDate) -> Unit,
+    vm: ProgrammeViewModel = viewModel(),
+) {
+    val cached by vm.cached.collectAsStateWithLifecycle()
+    val details by vm.details.collectAsStateWithLifecycle()
+    val names by vm.names.collectAsStateWithLifecycle()
+    val lang = uiLanguage()
+    val genreFlow = remember(lang) { vm.genres(lang) }
+    val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Per Mediathek entry: fetching, or the last message about it.
+    val playing = remember { mutableStateMapOf<Long, Int?>() }
+    ProgrammeContent(
+        cached = cached,
+        details = details,
+        names = names,
+        genres = genres.associateBy { it.code },
+        now = now,
+        playState = playing,
+        onBack = onBack,
+        onRetry = vm::load,
+        onProgramme = onProgramme,
+        onChannel = onChannel,
+        onOpen = { url -> openLink(context, url) },
+        onPlay = { mediaId ->
+            playing[mediaId] = R.string.programme_play_busy
+            scope.launch {
+                playing[mediaId] = vm.stream(mediaId).fold(
+                    onSuccess = { url -> if (play(context, url)) null else R.string.programme_no_player },
+                    onFailure = { R.string.programme_play_failed },
+                )
+            }
+        },
+    )
+}
+
+/** Hands a stream to a video player; false when no app on the device can play it. */
+private fun play(context: Context, url: String): Boolean {
+    val type = if (url.substringBefore('?').endsWith(".m3u8")) "application/vnd.apple.mpegurl" else "video/mp4"
+    // In the app's own task when started from the activity, so Back from the player returns here.
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(url.toUri(), type)
+    if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}
+
+/** Opens an https link (Mediathek page, review) in the browser. */
+private fun openLink(context: Context, url: String) {
+    if (!url.startsWith("https://")) return
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No browser: nothing to open it with.
+    }
+}
+
+/** The programme page (the website's `event.html`). */
+@Composable
+fun ProgrammeContent(
+    cached: Programme?,
+    details: Details,
+    names: Map<String, String>,
+    genres: Map<String, Genre>,
+    now: Instant,
+    playState: Map<Long, Int?>,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onProgramme: (Long) -> Unit,
+    onChannel: (String, java.time.LocalDate) -> Unit,
+    onOpen: (String) -> Unit,
+    onPlay: (Long) -> Unit,
+) {
+    val lang = uiLanguage()
+    val today = BroadcastDay.of(now)
+    val detail = (details as? Details.Loaded)?.detail
+    val basics = detail?.basics() ?: cached?.basics()
+    fun moment(t: Instant) = Formats.day(BroadcastDay.of(t), lang, today) + " " + Formats.hm(t)
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .testTag(ProgrammeTags.SCREEN)
+            .padding(start = Spacing.L, end = Spacing.L, top = Spacing.S, bottom = Spacing.Xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.M),
+    ) {
+        val back = stringResource(R.string.channel_back)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clickable(role = Role.Button, onClick = onBack)
+                .semantics { contentDescription = back }
+                .testTag(ProgrammeTags.BACK),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text("◂", style = MaterialTheme.typography.titleLarge, color = StationColors.Steel)
+        }
+
+        if (basics != null) {
+            val p = basics.programme
+            val minutes = Duration.between(basics.start, basics.end).toMinutes().toInt()
+            val day = BroadcastDay.of(basics.start)
+            Text(
+                listOf(
+                    names[basics.channel] ?: basics.channel,
+                    Formats.day(day, lang, today),
+                    Formats.hm(basics.start) + "–" + Formats.hm(basics.end),
+                    pluralStringResource(R.plurals.programme_minutes, minutes, minutes),
+                ).joinToString(" · ").uppercaseForUi(),
+                style = MonoSmall,
+                color = StationColors.Steel,
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .clickable(role = Role.Button) { onChannel(basics.channel, day) }
+                    .padding(vertical = Spacing.Xs),
+            )
+            Text(
+                basics.title,
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier
+                    .semantics { heading() }
+                    .testTag(ProgrammeTags.TITLE),
+            )
+            if (basics.subtitle.isNotEmpty()) {
+                Text(basics.subtitle, style = MaterialTheme.typography.titleMedium, color = StationColors.TextMuted)
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.S),
+                verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (p.isOnAir(now)) OnAirLamp()
+                FlagChips(p.copy(mediathek = detail?.media?.isNotEmpty() ?: p.mediathek))
+                basics.genre?.let { genres[it] }?.let { InfoChip(it.label) }
+                p.minAge?.let { age ->
+                    val spoken = stringResource(R.string.programme_min_age_label, age)
+                    InfoChip(stringResource(R.string.programme_min_age, age), Modifier.semantics { contentDescription = spoken })
+                }
+            }
+        }
+
+        if (detail != null) {
+            val removed = detail.removed
+            val confirmed = detail.lastConfirmed
+            when {
+                removed != null -> Notice(stringResource(R.string.programme_removed, moment(removed)), warning = true)
+                !detail.end.isAfter(now) && confirmed != null &&
+                    confirmed.isBefore(detail.start.minus(DataStatus.STALE_AFTER)) ->
+                    Notice(stringResource(R.string.programme_unconfirmed, moment(confirmed)), warning = true)
+                !detail.end.isAfter(now) && confirmed != null -> Text(
+                    stringResource(R.string.programme_confirmed, moment(confirmed)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StationColors.TextMuted,
+                )
+            }
+            if (detail.parallel.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.programme_parallel) + " " + detail.parallel.joinToString(", ") { names[it] ?: it },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StationColors.TextMuted,
+                )
+            }
+        }
+
+        if (basics != null) {
+            if (basics.description.isNotEmpty()) {
+                Text(basics.description, style = MaterialTheme.typography.bodyLarge, color = StationColors.Text)
+            } else if (detail != null) {
+                Text(stringResource(R.string.programme_no_description), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
+            }
+        }
+
+        when (details) {
+            Details.Loading -> Text(
+                stringResource(R.string.programme_loading),
+                style = MaterialTheme.typography.bodyMedium,
+                color = StationColors.TextMuted,
+                modifier = Modifier.testTag(ProgrammeTags.STATUS),
+            )
+            is Details.Missing -> Column(
+                Modifier.testTag(ProgrammeTags.STATUS),
+                verticalArrangement = Arrangement.spacedBy(Spacing.S),
+            ) {
+                val text = when (details.error) {
+                    DetailError.Offline -> R.string.programme_offline
+                    DetailError.NotFound -> R.string.programme_gone
+                    DetailError.RateLimited, DetailError.Server -> R.string.programme_failed
+                }
+                Notice(stringResource(text), warning = details.error != DetailError.Offline)
+                if (details.error != DetailError.NotFound) {
+                    StationButton(
+                        stringResource(R.string.programme_retry),
+                        onClick = onRetry,
+                        kind = ButtonKind.Secondary,
+                        modifier = Modifier.testTag(ProgrammeTags.RETRY),
+                    )
+                }
+            }
+            is Details.Loaded -> {
+                MediaCard(details.detail.media, playState, onOpen, onPlay)
+                if (details.detail.reviews.isNotEmpty()) {
+                    StationCard(Modifier.fillMaxWidth()) {
+                        CardHeading(stringResource(R.string.programme_reviews))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S)) {
+                            details.detail.reviews.forEach { r ->
+                                StationButton("${r.site} ↗", onClick = { onOpen(r.url) }, kind = ButtonKind.Ghost)
+                            }
+                        }
+                        Text(stringResource(R.string.programme_reviews_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                    }
+                }
+                AiringsCard(
+                    stringResource(R.string.programme_other_airings),
+                    details.detail.otherAirings,
+                    empty = stringResource(
+                        if (details.detail.earlierAirings.isEmpty()) R.string.programme_no_other_airing else R.string.programme_no_later_airing,
+                    ),
+                    names = names,
+                    moment = ::moment,
+                    onProgramme = onProgramme,
+                    modifier = Modifier.testTag(ProgrammeTags.AIRINGS),
+                )
+                if (details.detail.earlierAirings.isNotEmpty()) {
+                    AiringsCard(
+                        stringResource(R.string.programme_earlier_airings),
+                        details.detail.earlierAirings,
+                        empty = "",
+                        names = names,
+                        moment = ::moment,
+                        onProgramme = onProgramme,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardHeading(text: String) {
+    Text(text.uppercaseForUi(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+}
+
+/** The Mediathek entries (at most six, as on the website): play the stream or open the page. */
+@Composable
+private fun MediaCard(media: List<ApiMedia>, playState: Map<Long, Int?>, onOpen: (String) -> Unit, onPlay: (Long) -> Unit) {
+    StationCard(Modifier.fillMaxWidth().testTag(ProgrammeTags.MEDIA)) {
+        CardHeading(stringResource(R.string.mediathek))
+        if (media.isEmpty()) {
+            Text(stringResource(R.string.programme_no_media), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        }
+        media.take(6).forEachIndexed { i, m ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(StationColors.Line))
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                val minutes = m.durationS?.let { Math.round(it / 60.0).toInt() }
+                Text(
+                    listOfNotNull(m.sender.ifEmpty { null }, minutes?.let { pluralStringResource(R.plurals.programme_minutes, it, it) }).joinToString(" · "),
+                    style = MonoSmall,
+                    color = StationColors.TextMuted,
+                )
+                val title = if (m.title.isNotEmpty() && m.title != m.topic) "${m.topic} – ${m.title}" else m.topic.ifEmpty { m.title }
+                Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
+                if (m.flags.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                        m.flags.forEach { f -> InfoChip(MEDIA_FLAGS[f]?.let { stringResource(it) } ?: SHORT_FLAGS[f] ?: f) }
+                    }
+                }
+                if (m.kind != "airing") {
+                    Text(stringResource(R.string.programme_media_other_airing), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                }
+                if (m.geo != null) {
+                    Text(stringResource(R.string.programme_geo, m.geo!!.replace("-", ", ")), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                    val state = playState[m.id]
+                    if (m.streams.isNotEmpty()) {
+                        StationButton(
+                            "▶ " + stringResource(R.string.programme_play),
+                            onClick = { onPlay(m.id) },
+                            enabled = state != R.string.programme_play_busy,
+                            modifier = Modifier.testTag(ProgrammeTags.play(m.id)),
+                        )
+                    }
+                    if (m.website.startsWith("https://")) {
+                        StationButton(
+                            stringResource(R.string.programme_open_mediathek) + " ↗",
+                            onClick = { onOpen(m.website) },
+                            kind = ButtonKind.Secondary,
+                            modifier = Modifier.testTag(ProgrammeTags.open(m.id)),
+                        )
+                    }
+                }
+                playState[m.id]?.let { msg ->
+                    if (msg == R.string.programme_play_busy) {
+                        Text(stringResource(msg), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                    } else {
+                        Notice(stringResource(msg), warning = true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val SHORT_FLAGS = mapOf("audio_description" to "AD", "sign_language" to "DGS", "subtitles" to "UT", "original_version" to "OV")
+private val MEDIA_FLAGS = mapOf("clear_speech" to R.string.flag_clear_speech)
+
+@Composable
+private fun AiringsCard(
+    heading: String,
+    airings: List<ApiAiring>,
+    empty: String,
+    names: Map<String, String>,
+    moment: (Instant) -> String,
+    onProgramme: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StationCard(modifier.fillMaxWidth()) {
+        CardHeading(heading)
+        if (airings.isEmpty()) {
+            Text(empty, style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        }
+        airings.forEach { a ->
+            val first = a.events.firstOrNull() ?: return@forEach
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(role = Role.Button) { onProgramme(first) }
+                    .semantics(mergeDescendants = true) { }
+                    .testTag(ProgrammeTags.airing(first)),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.M),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(moment(a.start), style = TimeText, color = StationColors.Steel)
+                val channel = a.channels.firstOrNull()?.let { names[it] ?: it }.orEmpty()
+                Text(channel, style = MaterialTheme.typography.bodyMedium, color = StationColors.Text)
+                if (a.channels.size > 1) {
+                    Text(
+                        stringResource(R.string.programme_more_channels, a.channels.size - 1),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StationColors.TextMuted,
+                    )
+                }
+            }
+        }
+    }
+}

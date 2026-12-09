@@ -204,7 +204,13 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
 }
 
 @Composable
-fun ChannelScreen(status: DataStatus?, now: Instant, onBack: () -> Unit, vm: ChannelViewModel = viewModel()) {
+fun ChannelScreen(
+    status: DataStatus?,
+    now: Instant,
+    onBack: () -> Unit,
+    onProgramme: (Long) -> Unit = {},
+    vm: ChannelViewModel = viewModel(),
+) {
     val slug by vm.slug.collectAsStateWithLifecycle()
     val day by vm.day.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
@@ -215,7 +221,7 @@ fun ChannelScreen(status: DataStatus?, now: Instant, onBack: () -> Unit, vm: Cha
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     ChannelContent(
         slug, day, channel, view, filter, genres, status, now,
-        onBack = onBack, onDay = vm::show, onVariant = vm::showVariant, onFilter = vm::filter,
+        onBack = onBack, onDay = vm::show, onVariant = vm::showVariant, onFilter = vm::filter, onProgramme = onProgramme,
     )
 }
 
@@ -234,6 +240,7 @@ fun ChannelContent(
     onDay: (LocalDate) -> Unit,
     onVariant: (String) -> Unit,
     onFilter: (Filter) -> Unit,
+    onProgramme: (Long) -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -341,7 +348,7 @@ fun ChannelContent(
                 },
             ) { item ->
                 when (item) {
-                    is DayItem.Show -> ProgrammeItem(item.programme, byCode[item.programme.genre], now)
+                    is DayItem.Show -> ProgrammeItem(item.programme, byCode[item.programme.genre], now) { onProgramme(item.programme.id) }
                     is DayItem.Gap -> GapRow(item)
                 }
             }

@@ -157,6 +157,7 @@ fun GuideGrid(
     scroll: GridScroll,
     modifier: Modifier = Modifier,
     onChannel: (String) -> Unit = {},
+    onProgramme: (Long) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val minutePx = with(density) { MinuteWidth.toPx() }
@@ -208,7 +209,7 @@ fun GuideGrid(
                                 val end = x(p.end)
                                 if (end < from || start > to) continue
                                 val s = Span(start, end - start)
-                                GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s))
+                                GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s).clickable { onProgramme(p.id) })
                             }
                         }
                         ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight()) { onChannel(row.channel.slug) }

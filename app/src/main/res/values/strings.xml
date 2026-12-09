@@ -73,4 +73,37 @@
     </plurals>
     <string name="filter_none">Keine Sendung an diesem Tag passt zum Filter.</string>
     <string name="filter_show_all">Alle zeigen</string>
+
+    <!-- Programme page -->
+    <plurals name="programme_minutes">
+        <item quantity="one">%1$d Min.</item>
+        <item quantity="other">%1$d Min.</item>
+    </plurals>
+    <string name="programme_min_age">ab %1$d</string>
+    <string name="programme_min_age_label">Empfohlenes Mindestalter: %1$d</string>
+    <string name="programme_removed">Diese Sendung wurde am %1$s aus den Programmdaten entfernt. Sie lief wahrscheinlich nicht wie hier angegeben.</string>
+    <string name="programme_unconfirmed">Die Programmdaten haben diese Sendung zuletzt am %1$s bestätigt, lange vor ihrem Beginn. Kurzfristige Änderungen können fehlen.</string>
+    <string name="programme_confirmed">So in den Programmdaten angegeben; zuletzt bestätigt am %1$s.</string>
+    <string name="programme_parallel">Läuft gleichzeitig auch auf:</string>
+    <string name="programme_no_description">Zu dieser Sendung wurde keine Beschreibung gesendet.</string>
+    <string name="programme_media_other_airing">Von einer anderen Ausstrahlung derselben Sendung.</string>
+    <string name="programme_open_mediathek">In der Mediathek öffnen</string>
+    <string name="programme_play">Abspielen</string>
+    <string name="programme_play_busy">Stream wird abgerufen …</string>
+    <string name="programme_geo">nur in %1$s</string>
+    <string name="programme_no_media">(Noch) nicht in der Mediathek gefunden.</string>
+    <string name="programme_reviews">Kritiken</string>
+    <string name="programme_reviews_note">Gefunden über Titel und Jahr. Die Kritiken stammen von den jeweiligen Seiten; Fernseher verlinkt sie nur.</string>
+    <string name="programme_other_airings">Weitere Ausstrahlungen</string>
+    <string name="programme_no_other_airing">Keine weitere Ausstrahlung in den Programmdaten.</string>
+    <string name="programme_no_later_airing">Keine spätere Ausstrahlung in den Programmdaten.</string>
+    <string name="programme_earlier_airings">Frühere Ausstrahlungen</string>
+    <string name="programme_loading">Details werden geladen …</string>
+    <string name="programme_offline">Ohne Verbindung zeigt die App nur die gespeicherten Angaben. Mediathek und weitere Ausstrahlungen erscheinen, sobald wieder eine Verbindung besteht.</string>
+    <string name="programme_failed">Die Details konnten gerade nicht geladen werden.</string>
+    <string name="programme_gone">Diese Sendung ist in den Programmdaten nicht mehr zu finden.</string>
+    <string name="programme_retry">Erneut versuchen</string>
+    <string name="programme_play_failed">Der Stream konnte gerade nicht abgerufen werden.</string>
+    <string name="programme_no_player">Auf diesem Gerät ist keine App installiert, die diesen Stream abspielen kann, zum Beispiel VLC.</string>
+    <string name="programme_more_channels">+%1$d</string>
 </resources>
