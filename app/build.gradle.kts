@@ -59,6 +59,8 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:data"))
+    // The Android TV screens (M6): the same app and bundle; TVs start TvActivity from the launcher.
+    implementation(project(":tv"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)

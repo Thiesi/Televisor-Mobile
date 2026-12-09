@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- One app for phones and TVs: neither a touchscreen nor a TV is required. -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+
+    <application android:banner="@drawable/tv_banner">
+        <!-- The TV's entry: the TV launcher shows it (with the banner); phones never list it. -->
+        <activity
+            android:name=".TvActivity"
+            android:exported="true"
+            android:label="@string/tv_app_name"
+            android:theme="@style/TvTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

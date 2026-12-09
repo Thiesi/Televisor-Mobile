@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The station background before Compose draws, so the TV shows no light flash. -->
+    <color name="tv_background">#09090B</color>
+    <style name="TvTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tv_background</item>
+    </style>
+</resources>

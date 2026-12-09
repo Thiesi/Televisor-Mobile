@@ -3,7 +3,7 @@
 The emulator action installs whatever image revision Google currently serves. If that is not the
 pinned revision, replace just that image with the pinned, checksum-verified official archive, so a
 new image never changes the journey results unannounced. Updating a pin is a reviewed change here.
-Usage: EMULATOR_API=35|36 python3 -B pin_emulator_image.py
+Usage: EMULATOR_API=35|36 [EMULATOR_TARGET=google_apis|android-tv|google-tv] python3 -B pin_emulator_image.py
 """
 
 import hashlib
@@ -18,12 +18,17 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 EMULATOR_BUILD = "16740729"
-# Official archives listed in https://dl.google.com/android/repository/sys-img/google_apis/sys-img2-1.xml
+# Official archives listed in https://dl.google.com/android/repository/sys-img/<target>/sys-img2-1.xml
+# (google_apis) and sys-img2-3.xml (android-tv, google-tv: the TV journeys, M6).
 PINS = {
-    "35": dict(revision="9", url="https://dl.google.com/android/repository/sys-img/google_apis/x86_64-35_r09.zip",
-               size=1_738_815_903, sha1="0103e6dab21290c4b9d16550a3ce99476f884eef"),
-    "36": dict(revision="7", url="https://dl.google.com/android/repository/sys-img/google_apis/x86_64-36_r07.zip",
-               size=1_895_447_397, sha1="c6bf44bdcd885bb902b4ba752d111a073ad7a817"),
+    ("google_apis", "35"): dict(revision="9", url="https://dl.google.com/android/repository/sys-img/google_apis/x86_64-35_r09.zip",
+                                size=1_738_815_903, sha1="0103e6dab21290c4b9d16550a3ce99476f884eef"),
+    ("google_apis", "36"): dict(revision="7", url="https://dl.google.com/android/repository/sys-img/google_apis/x86_64-36_r07.zip",
+                                size=1_895_447_397, sha1="c6bf44bdcd885bb902b4ba752d111a073ad7a817"),
+    ("android-tv", "36"): dict(revision="4", url="https://dl.google.com/android/repository/sys-img/android-tv/x86_64-36_r04.zip",
+                               size=990_109_855, sha1="76ce3bce72a6834949ec880de38c3890f9b5fa11"),
+    ("google-tv", "36"): dict(revision="4", url="https://dl.google.com/android/repository/sys-img/google-tv/x86_64-36_r04.zip",
+                              size=1_010_386_331, sha1="a2dce29124eeb4f3611efcfb23260dd6b40abd0d"),
 }
 
 
@@ -52,11 +57,12 @@ def extract(archive: zipfile.ZipFile, destination: Path) -> None:
 
 def main() -> None:
     api = os.environ.get("EMULATOR_API", "")
-    if api not in PINS:
-        raise SystemExit(f"EMULATOR_API must be one of {sorted(PINS)}, not {api!r}")
-    pin = PINS[api]
+    target = os.environ.get("EMULATOR_TARGET", "google_apis")
+    if (target, api) not in PINS:
+        raise SystemExit(f"EMULATOR_TARGET/EMULATOR_API must be one of {sorted(PINS)}, not {(target, api)!r}")
+    pin = PINS[(target, api)]
     sdk = Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
-    image = sdk / f"system-images/android-{api}/google_apis/x86_64"
+    image = sdk / f"system-images/android-{api}/{target}/x86_64"
 
     # -no-window: without it the emulator loads its audio and window libraries, absent on CI hosts.
     version = subprocess.check_output([str(sdk / "emulator/emulator"), "-no-window", "-version"], text=True)
@@ -64,7 +70,7 @@ def main() -> None:
         raise SystemExit(f"emulator is not the pinned build {EMULATOR_BUILD}:\n{version}")
 
     if revision(image / "source.properties") == pin["revision"]:
-        print(f"API {api} google_apis x86_64 image is the pinned revision {pin['revision']}.")
+        print(f"API {api} {target} x86_64 image is the pinned revision {pin['revision']}.")
         return
 
     print(f"API {api}: installed revision {revision(image / 'source.properties')}, "
@@ -87,7 +93,7 @@ def main() -> None:
             shutil.rmtree(image)
         image.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(scratch / "unpacked/x86_64"), image)
-    print(f"API {api} google_apis x86_64 image pinned to revision {pin['revision']}.")
+    print(f"API {api} {target} x86_64 image pinned to revision {pin['revision']}.")
 
 
 if __name__ == "__main__":

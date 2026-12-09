@@ -1,0 +1,210 @@
+package de.networkxxiii.fernseher.tv
+
+import android.app.Application
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.tv.material3.Surface
+import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.ui.ControlLabel
+import de.networkxxiii.fernseher.core.ui.MonoSmall
+import de.networkxxiii.fernseher.core.ui.StationColors
+import de.networkxxiii.fernseher.core.ui.TimeText
+import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+
+object TvTags {
+    const val APP = "tv_app"
+    fun tab(tab: TvTab) = "tv_tab_${tab.name.lowercase()}"
+    fun screen(tab: TvTab) = "tv_screen_${tab.name.lowercase()}"
+    const val NOW_LIST = "tv_now_list"
+    const val NOW_EMPTY = "tv_now_empty"
+    fun nowRow(slug: String) = "tv_now_row_$slug"
+    const val SYNC = "tv_sync"
+}
+
+/** The TV's sections, along the top as on every TV app; the remote's focus selects them. */
+enum class TvTab(val label: Int) {
+    Now(R.string.tv_tab_now),
+    Settings(R.string.tv_tab_settings),
+}
+
+/** The device's programme data and its sync, for the TV's screens. */
+class TvViewModel(app: Application) : AndroidViewModel(app) {
+    private val data = FernseherData.get(app)
+    val clock: Clock = data.clock
+
+    /** Null until the cache has been read. */
+    val status: StateFlow<DataStatus?> =
+        data.guide.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        data.watchAccount()
+    }
+
+    /** When the app comes to the front: sync unless the last complete sync is recent (as on the phone). */
+    fun syncIfDue() {
+        data.syncInBackground(SYNC_ON_START_AFTER)
+        data.syncAccount()
+    }
+
+    fun refresh() {
+        data.syncInBackground()
+        data.syncAccount()
+    }
+
+    companion object {
+        val SYNC_ON_START_AFTER: Duration = Duration.ofMinutes(30)
+    }
+}
+
+/** The current time, renewed every [period]; a fixed clock in tests gives a still picture. */
+@Composable
+fun rememberTvNow(clock: Clock, period: Duration = Duration.ofSeconds(30)): State<Instant> =
+    produceState(clock.instant(), clock) {
+        while (true) {
+            delay(period.toMillis())
+            value = clock.instant()
+        }
+    }
+
+/** The language the screens are shown in ("de" or "en"), for dates and the API's genre names. */
+@Composable
+fun tvLanguage(): String = stringResource(de.networkxxiii.fernseher.core.ui.R.string.ui_locale)
+
+/**
+ * The TV app: the sections along the top, the chosen one below. Inside the TV's safe area (5 % from
+ * every edge, as Android TV asks), so nothing is cut off on a set that overscans.
+ */
+@Composable
+fun TvApp(vm: TvViewModel = viewModel()) {
+    val status by vm.status.collectAsStateWithLifecycle()
+    val now by rememberTvNow(vm.clock)
+    var tab by rememberSaveable { mutableStateOf(TvTab.Now) }
+    val tabFocus = remember { TvTab.entries.associateWith { FocusRequester() } }
+    LifecycleResumeEffect(Unit) {
+        vm.syncIfDue()
+        onPauseOrDispose { }
+    }
+    // Back from another section goes to Now first, as TV apps do; Back on Now leaves the app.
+    BackHandler(enabled = tab != TvTab.Now) {
+        tab = TvTab.Now
+        runCatching { tabFocus.getValue(TvTab.Now).requestFocus() }
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(StationColors.Background)
+            .padding(horizontal = 48.dp, vertical = 27.dp)
+            .testTag(TvTags.APP),
+    ) {
+        TvTopBar(tab, now, tabFocus) { tab = it }
+        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
+            when (tab) {
+                TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)))
+                TvTab.Settings -> TvSettingsScreen(status, now, vm::refresh, Modifier.testTag(TvTags.screen(TvTab.Settings)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvTopBar(tab: TvTab, now: Instant, focus: Map<TvTab, FocusRequester>, onTab: (TvTab) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.tv_brand), style = MonoSmall, color = StationColors.TextMuted)
+        Spacer(Modifier.width(32.dp))
+        // Up from the content lands on the chosen section, not on whichever tab is nearest.
+        Row(
+            Modifier.focusRestorer(focus.getValue(tab)).focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (t in TvTab.entries) {
+                TvTabButton(t, selected = t == tab, focus.getValue(t), onSelect = { onTab(t) })
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(Formats.hm(now), style = TimeText.copy(fontSize = TimeText.fontSize * 1.3f), color = StationColors.Text)
+    }
+}
+
+/** One section's tab: focusing it selects it (the remote's way); OK does the same. */
+@Composable
+private fun TvTabButton(tab: TvTab, selected: Boolean, focus: FocusRequester, onSelect: () -> Unit) {
+    val label = stringResource(tab.label)
+    Surface(
+        onClick = onSelect,
+        modifier = Modifier
+            .focusRequester(focus)
+            .onFocusChanged { if (it.isFocused) onSelect() }
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .testTag(TvTags.tab(tab)),
+        shape = TvFocus.shape,
+        colors = TvFocus.colors,
+        border = TvFocus.border,
+        scale = TvFocus.scale,
+        glow = TvFocus.glow,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                label.uppercaseForUi(),
+                style = ControlLabel,
+                color = if (selected) StationColors.Text else StationColors.TextMuted,
+            )
+            // The chosen section is underlined in steel, also while the focus is elsewhere.
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .width(24.dp)
+                    .background(if (selected) StationColors.Steel else androidx.compose.ui.graphics.Color.Transparent)
+                    .padding(vertical = 1.dp),
+            )
+        }
+    }
+}

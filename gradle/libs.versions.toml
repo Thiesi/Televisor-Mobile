@@ -16,6 +16,8 @@ room = "2.8.4"
 work = "2.11.2"
 # Custom Tabs for the sign-in (the station's login page in the browser).
 browser = "1.8.0"
+# Compose for TV: focus-aware surfaces for the remote (M6).
+tv-material = "1.1.0"
 # KSP 2.3.x is versioned apart from Kotlin and runs with Kotlin 2.3.
 ksp = "2.3.15"
 junit = "4.13.2"
@@ -48,6 +50,7 @@ room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 browser = { module = "androidx.browser:browser", version.ref = "browser" }
+tv-material = { module = "androidx.tv:tv-material", version.ref = "tv-material" }
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 junit = { module = "junit:junit", version.ref = "junit" }
 androidx-test-ext = { module = "androidx.test.ext:junit", version.ref = "androidx-test" }

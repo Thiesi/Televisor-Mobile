@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_app_name" translatable="false">Televisor</string>
+    <string name="tv_brand" translatable="false">TELEVISOR</string>
+
+    <string name="tv_tab_now">Jetzt</string>
+    <string name="tv_tab_settings">Einstellungen</string>
+
+    <string name="tv_now_heading">Jetzt im Programm</string>
+    <string name="tv_now_gap">Keine Programmdaten</string>
+    <string name="tv_now_hidden">Ausgeblendetes Genre</string>
+    <string name="tv_now_next">Danach</string>
+    <plurals name="tv_now_left">
+        <item quantity="one">noch %1$d Min.</item>
+        <item quantity="other">noch %1$d Min.</item>
+    </plurals>
+    <string name="tv_now_empty">Noch keine Programmdaten. Sobald Televisor erreichbar ist, kommen sie von allein.</string>
+    <string name="tv_range">%1$s bis %2$s</string>
+    <string name="tv_on_air">Läuft</string>
+
+    <string name="tv_data_stale">Die Programmdaten wurden zuletzt am %1$s aktualisiert. Sie sind möglicherweise veraltet.</string>
+    <string name="tv_data_none">Es sind noch keine Programmdaten eingegangen.</string>
+    <string name="tv_data_offline">Keine Verbindung zu Televisor.</string>
+
+    <string name="tv_settings_data">Programmdaten</string>
+    <string name="tv_settings_updated">Stand der Daten: %1$s</string>
+    <string name="tv_settings_never">Noch keine Daten</string>
+    <string name="tv_sync_now">Jetzt abgleichen</string>
+    <string name="tv_sync_running">Wird abgeglichen …</string>
+    <string name="tv_sync_failed_offline">Der letzte Abgleich ging nicht: keine Verbindung.</string>
+    <string name="tv_sync_failed_busy">Der letzte Abgleich ging nicht: Televisor hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>
+    <string name="tv_sync_failed_server">Der letzte Abgleich ging nicht: Televisor hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
+    <string name="tv_settings_about">Über</string>
+    <string name="tv_settings_version">Televisor für Android TV, Version %1$s. Ein Dienst von NETWORK XXIII.</string>
+</resources>
