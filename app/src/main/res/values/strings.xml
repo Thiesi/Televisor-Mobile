@@ -39,4 +39,22 @@
         <item quantity="other">noch %1$d Min.</item>
     </plurals>
     <string name="now_time_range">%1$s bis %2$s</string>
+
+    <!-- Programme rows -->
+    <string name="flag_subtitles">Untertitel</string>
+    <string name="flag_audio_description">Audiodeskription</string>
+    <string name="flag_sign_language">Gebärdensprache</string>
+    <string name="flag_clear_speech">Klare Sprache</string>
+    <string name="mediathek">Mediathek</string>
+    <string name="in_mediathek">In der Mediathek</string>
+
+    <!-- Guide -->
+    <string name="guide_grid">Raster</string>
+    <string name="guide_list">Liste</string>
+    <string name="guide_today">Heute</string>
+    <string name="guide_day_before">Vortag</string>
+    <string name="guide_day_after">Folgetag</string>
+    <string name="guide_grid_label">Programmraster, seitlich scrollbar</string>
+    <string name="guide_nothing">Für diesen Tag gibt es keine Programmdaten.</string>
+    <string name="guide_channel_nothing">Keine Programmdaten für diese Zeit.</string>
 </resources>

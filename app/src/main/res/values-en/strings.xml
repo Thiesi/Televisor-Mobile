@@ -34,4 +34,20 @@
         <item quantity="other">%1$d min left</item>
     </plurals>
     <string name="now_time_range">%1$s to %2$s</string>
+
+    <string name="flag_subtitles">Subtitles</string>
+    <string name="flag_audio_description">Audio description</string>
+    <string name="flag_sign_language">Sign language</string>
+    <string name="flag_clear_speech">Clear speech</string>
+    <string name="mediathek">Mediathek</string>
+    <string name="in_mediathek">In the Mediathek</string>
+
+    <string name="guide_grid">Grid</string>
+    <string name="guide_list">List</string>
+    <string name="guide_today">Today</string>
+    <string name="guide_day_before">Day before</string>
+    <string name="guide_day_after">Day after</string>
+    <string name="guide_grid_label">Programme grid, scrolls sideways</string>
+    <string name="guide_nothing">There is no programme data for this day.</string>
+    <string name="guide_channel_nothing">No programme data for this time.</string>
 </resources>

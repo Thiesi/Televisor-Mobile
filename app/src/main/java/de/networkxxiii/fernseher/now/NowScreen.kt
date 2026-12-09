@@ -23,12 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +46,6 @@ import de.networkxxiii.fernseher.core.data.NowAndNext
 import de.networkxxiii.fernseher.core.data.Programme
 import de.networkxxiii.fernseher.core.data.nowAndNext
 import de.networkxxiii.fernseher.core.ui.GenreColors
-import de.networkxxiii.fernseher.core.ui.GenreSwatch
 import de.networkxxiii.fernseher.core.ui.MonoSmall
 import de.networkxxiii.fernseher.core.ui.OnAirLamp
 import de.networkxxiii.fernseher.core.ui.Spacing
@@ -58,6 +54,9 @@ import de.networkxxiii.fernseher.core.ui.TestCard
 import de.networkxxiii.fernseher.core.ui.TimeText
 import de.networkxxiii.fernseher.core.ui.genreEdge
 import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import de.networkxxiii.fernseher.guide.GenreTag
+import de.networkxxiii.fernseher.guide.TimeRange
+import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.shell.StaleNotice
 import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.shell.uiLanguage
@@ -280,30 +279,4 @@ private fun NowRow(row: NowAndNext, genres: Map<String, Genre>, now: Instant) {
             }
         }
     }
-}
-
-/** "19:00–19:15"; TalkBack hears "19:00 bis 19:15". */
-@Composable
-private fun TimeRange(p: Programme) {
-    val from = Formats.hm(p.start)
-    val to = Formats.hm(p.end)
-    val spoken = stringResource(R.string.now_time_range, from, to)
-    Row(Modifier.semantics { contentDescription = spoken }) {
-        Text(from, style = TimeText, color = StationColors.Text)
-        Text("–$to", style = TimeText, color = StationColors.TextMuted)
-    }
-}
-
-/** The website's `.genre-tag`: the genre's swatch (coloured genres only) and its name. */
-@Composable
-private fun GenreTag(genre: Genre) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs), verticalAlignment = Alignment.CenterVertically) {
-        GenreSwatch(GenreColors.colorFromHex(genre.colour))
-        Text(genre.label, style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
-    }
-}
-
-private fun Modifier.hairlineBelow(): Modifier = drawBehind {
-    val w = 1.dp.toPx()
-    drawLine(StationColors.Line, Offset(0f, size.height - w / 2), Offset(size.width, size.height - w / 2), w)
 }

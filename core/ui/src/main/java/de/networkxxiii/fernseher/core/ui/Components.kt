@@ -63,7 +63,8 @@ private fun Modifier.startEdge(color: Color?, width: androidx.compose.ui.unit.Dp
         drawRect(color, topLeft = Offset(x, 0f), size = Size(w, size.height))
     }
 }
-private val PanelGradient = Brush.verticalGradient(listOf(Color(0xFF17171B), Color(0xFF111114)))
+/** The station panel gradient (`--panel-grad`). */
+val PanelGradient = Brush.verticalGradient(listOf(Color(0xFF17171B), Color(0xFF111114)))
 
 /**
  * The red lamp: the one place where the station's red appears. Shown only on a programme that is on

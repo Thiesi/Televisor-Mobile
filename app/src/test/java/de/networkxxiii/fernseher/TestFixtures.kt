@@ -70,6 +70,8 @@ object TestFixtures {
             p("kika", "12:55", "13:20", "Trickfilmzeit", "children"),
             p("kika", "13:20", "13:45", "Wissen für Kinder", "children"),
             p("one", "12:00", "13:30", "Ohne Genre", null),
+            p("das-erste", "11:00", "12:00", "Vormittagsprogramm", null), // ended at NOW (13:00)
+            p("zdf", "14:00", "14:05", "Kurz", "news"), // too short to read in the grid
         )
     }
 

@@ -1,0 +1,409 @@
+package de.networkxxiii.fernseher.guide
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.horizontalScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.core.data.BroadcastDay
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.data.Genre
+import de.networkxxiii.fernseher.core.data.LineupEntry
+import de.networkxxiii.fernseher.core.data.Programme
+import de.networkxxiii.fernseher.core.ui.ChipTone
+import de.networkxxiii.fernseher.core.ui.GenreColors
+import de.networkxxiii.fernseher.core.ui.InfoChip
+import de.networkxxiii.fernseher.core.ui.MonoSmall
+import de.networkxxiii.fernseher.core.ui.OnAirLamp
+import de.networkxxiii.fernseher.core.ui.PanelGradient
+import de.networkxxiii.fernseher.core.ui.StationColors
+import de.networkxxiii.fernseher.core.ui.StationFonts
+import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** The grid's scale: the website's day view (20 px per five minutes). */
+val MinuteWidth: Dp = 4.dp
+private val ChannelColumn = 96.dp
+private val RulerHeight = 30.dp
+
+/** The programme on air in the grid (`.cell.now`). */
+private val OnAirCell = Brush.verticalGradient(listOf(Color(0xFF1C1C21), Color(0xFF151518)))
+
+private val ChannelName = TextStyle(
+    fontFamily = StationFonts.Display,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 13.sp,
+    letterSpacing = 0.04.em,
+    lineHeight = 16.sp,
+)
+
+/**
+ * The grid's horizontal position, in pixels from the start of the broadcast day; shared by the ruler
+ * and every row, and read only while laying out and drawing, so scrolling recomposes nothing.
+ */
+@Stable
+class GridScroll(initial: Float) : ScrollableState {
+    var offset by mutableFloatStateOf(initial)
+        private set
+    var max by mutableFloatStateOf(Float.MAX_VALUE)
+        private set
+
+    private val inner = ScrollableState { delta ->
+        val old = offset
+        offset = (old + delta).coerceIn(0f, max)
+        offset - old
+    }
+
+    fun jumpTo(px: Float) {
+        offset = px.coerceIn(0f, max)
+    }
+
+    internal fun updateMax(px: Float) {
+        max = px.coerceAtLeast(0f)
+        if (offset > max) offset = max
+    }
+
+    override fun dispatchRawDelta(delta: Float) = inner.dispatchRawDelta(delta)
+    override val isScrollInProgress get() = inner.isScrollInProgress
+    override suspend fun scroll(
+        scrollPriority: androidx.compose.foundation.MutatePriority,
+        block: suspend androidx.compose.foundation.gestures.ScrollScope.() -> Unit,
+    ) = inner.scroll(scrollPriority, block)
+
+    companion object {
+        val Saver: Saver<GridScroll, Float> = Saver({ it.offset }, ::GridScroll)
+    }
+}
+
+/** Where a programme or tick sits on the day's track, in pixels. */
+private data class Span(val start: Float, val width: Float)
+
+/**
+ * The guide grid: channels down, the broadcast day across (05:00 to 05:00), with a steel line at the
+ * current time. Cells are composed only near the visible part of the day.
+ */
+@Composable
+fun GuideGrid(
+    day: LocalDate,
+    channels: List<ChannelDay>,
+    genres: Map<String, Genre>,
+    now: Instant,
+    scroll: GridScroll,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val minutePx = with(density) { MinuteWidth.toPx() }
+    val channelPx = with(density) { ChannelColumn.toPx() }
+    // Line by line: Android scales large sp values less than small ones, so one 76 sp sum would fall short.
+    val rowHeight = with(density) { 22.dp + 18.sp.toDp() * 4 }
+    val dayStart = BroadcastDay.start(day)
+    val dayMinutes = Duration.between(dayStart, BroadcastDay.end(day)).toMinutes()
+    val scope = rememberCoroutineScope()
+    val label = stringResource(R.string.guide_grid_label)
+
+    fun x(t: Instant) = Duration.between(dayStart, t).seconds / 60f * minutePx
+
+    BoxWithConstraints(
+        modifier
+            .scrollable(scroll, Orientation.Horizontal, reverseDirection = true)
+            .semantics {
+                contentDescription = label
+                horizontalScrollAxisRange = ScrollAxisRange({ scroll.offset }, { scroll.max })
+                scrollBy { dx, _ ->
+                    scope.launch { scroll.scrollBy(dx) }
+                    true
+                }
+            }
+            .testTag(GuideTags.GRID),
+    ) {
+        val viewportPx = constraints.maxWidth - channelPx
+        SideEffect { scroll.updateMax(dayMinutes * minutePx - viewportPx) }
+
+        // Compose what lies within an hour or so of the visible part; move that window an hour at a time.
+        val hourPx = 60 * minutePx
+        val window by remember(hourPx) { derivedStateOf { (scroll.offset / hourPx).toInt() } }
+        val from = (window - 1) * hourPx
+        val to = (window + 2) * hourPx + viewportPx
+
+        Column(Modifier.fillMaxSize()) {
+            Ruler(dayStart, dayMinutes, minutePx, channelPx, scroll)
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(channels, key = { it.channel.slug }) { row ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight)
+                            .hairlineBelow(over = true),
+                    ) {
+                        Track(scroll, channelPx, Modifier.fillMaxSize()) {
+                            for (p in row.programmes) {
+                                val start = x(p.start)
+                                val end = x(p.end)
+                                if (end < from || start > to) continue
+                                val s = Span(start, end - start)
+                                GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s))
+                            }
+                        }
+                        ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight())
+                    }
+                }
+            }
+        }
+        val nowX = x(now)
+        if (nowX >= 0 && nowX <= dayMinutes * minutePx) {
+            Canvas(Modifier.matchParentSize()) {
+                val lineX = channelPx + nowX - scroll.offset
+                if (lineX >= channelPx && lineX <= size.width) {
+                    drawLine(StationColors.Steel, Offset(lineX, 0f), Offset(lineX, size.height), 2.dp.toPx())
+                }
+            }
+        }
+    }
+}
+
+/** Places children (each with a [Span] as its layout id) along the day, shifted by the scroll. */
+@Composable
+private fun Track(scroll: GridScroll, leftPx: Float, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier.clipToBounds()) { measurables, constraints ->
+        val height = constraints.maxHeight
+        val placed = measurables.map { m ->
+            val s = m.layoutId as Span
+            m.measure(Constraints.fixed(max(1, s.width.roundToInt()), height)) to s
+        }
+        layout(constraints.maxWidth, height) {
+            val off = scroll.offset
+            placed.forEach { (p, s) -> p.place((leftPx + s.start - off).roundToInt(), 0) }
+        }
+    }
+}
+
+@Composable
+private fun Ruler(dayStart: Instant, dayMinutes: Long, minutePx: Float, channelPx: Float, scroll: GridScroll) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(RulerHeight)
+            .background(StationColors.BackgroundRaised)
+            .hairlineBelow()
+            .semantics { },
+    ) {
+        Track(scroll, channelPx, Modifier.fillMaxSize()) {
+            for (k in 0 until (dayMinutes / 30).toInt()) {
+                val s = Span(k * 30 * minutePx, 30 * minutePx)
+                Text(
+                    Formats.hm(dayStart.plusSeconds(k * 1800L)),
+                    style = MonoSmall,
+                    color = StationColors.TextMuted,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .layoutId(s)
+                        .drawBehind {
+                            drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                        }
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Box(
+            Modifier
+                .width(ChannelColumn)
+                .fillMaxHeight()
+                .background(StationColors.BackgroundRaised),
+        )
+    }
+}
+
+@Composable
+private fun ChannelLabel(channel: LineupEntry, modifier: Modifier) {
+    Column(
+        modifier
+            .background(StationColors.BackgroundRaised)
+            .drawBehind {
+                val w = 1.dp.toPx()
+                drawLine(StationColors.Line, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)
+            }
+            .semantics(mergeDescendants = true) { heading() }
+            .testTag(GuideTags.channel(channel.slug))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Text(String.format(java.util.Locale.ROOT, "%02d", channel.number), style = MonoSmall, color = StationColors.TextMuted)
+        // Long names such as TAGESSCHAU24 shrink rather than break inside the word.
+        // One line per word at most, so a long word shrinks instead of breaking (TAGESSCHAU24).
+        BasicText(
+            channel.name.uppercaseForUi(),
+            style = ChannelName.copy(color = StationColors.Text),
+            maxLines = channel.name.split(' ').count { it.isNotBlank() }.coerceIn(1, 3),
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
+        )
+    }
+}
+
+/**
+ * A programme in the grid (`.cell`): start time, title, then the subtitle where there is room; the lamp
+ * and Mediathek chip in cells of 25 minutes or more. Its text stays in view while the cell is partly
+ * scrolled off to the left.
+ */
+@Composable
+private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scroll: GridScroll, modifier: Modifier) {
+    val onAir = p.isOnAir(now)
+    val past = !p.end.isAfter(now)
+    val edge = genre?.colour?.let(GenreColors::colorFromHex)
+    val minutes = Duration.between(p.start, p.end).toMinutes()
+    val keepPx = with(LocalDensity.current) { 72.dp.toPx() }
+    // TalkBack hears the whole programme, whatever the cell has room to show.
+    val spoken = listOfNotNull(
+        stringResource(R.string.now_time_range, Formats.hm(p.start), Formats.hm(p.end)),
+        p.title,
+        p.subtitle.ifEmpty { null },
+        if (onAir) stringResource(de.networkxxiii.fernseher.core.ui.R.string.lamp_on_now) else null,
+        genre?.label,
+        if (p.mediathek) stringResource(R.string.in_mediathek) else null,
+    ).joinToString(", ")
+    Box(
+        modifier
+            .clipToBounds()
+            .alpha(if (past) 0.55f else 1f)
+            .background(if (onAir) OnAirCell else PanelGradient)
+            .drawBehind {
+                drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                if (edge != null) drawRect(edge, size = Size(4.dp.toPx(), size.height))
+            }
+            .testTag(programmeTag(p.id))
+            .clearAndSetSemantics { contentDescription = spoken },
+    ) {
+        // Under twelve minutes there is no room to read anything; TalkBack still hears the programme.
+        if (minutes < 12) return@Box
+        Column(
+            Modifier
+                .layout { m, c ->
+                    // Only a cell cut by the left edge changes width as the grid scrolls; the others
+                    // keep their constraints, so Compose skips measuring their text again.
+                    val shift = (scroll.offset - span.start).coerceIn(0f, (span.width - keepPx).coerceAtLeast(0f)).roundToInt()
+                    val placeable = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - shift).coerceAtLeast(0)))
+                    layout(c.maxWidth, c.maxHeight) { placeable.place(shift, 0) }
+                }
+                .padding(start = if (edge != null) 10.dp else 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            TimeAndMarks(
+                time = { Text(Formats.hm(p.start), style = MonoSmall, color = StationColors.TextMuted, maxLines = 1) },
+                marks = {
+                    if (onAir) OnAirLamp()
+                    if (p.mediathek) InfoChip(stringResource(R.string.mediathek), tone = ChipTone.Steel)
+                },
+            )
+            Text(
+                p.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, lineHeight = 18.sp),
+                color = StationColors.Text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (minutes >= 30 && p.subtitle.isNotEmpty()) {
+                Text(
+                    p.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StationColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The start time, then the lamp and the Mediathek chip, each only if it fits whole: a narrow cell shows
+ * the time alone rather than a squeezed lamp.
+ */
+@Composable
+private fun TimeAndMarks(time: @Composable () -> Unit, marks: @Composable () -> Unit) {
+    Layout(contents = listOf(time, marks)) { (timeM, markMs), c ->
+        val gap = 6.dp.roundToPx()
+        val t = timeM.first().measure(c.copy(minWidth = 0, minHeight = 0))
+        val shown = mutableListOf<androidx.compose.ui.layout.Placeable>()
+        var width = t.width
+        for (m in markMs) {
+            val p = m.measure(Constraints())
+            if (width + gap + p.width > c.maxWidth) break
+            shown += p
+            width += gap + p.width
+        }
+        val height = maxOf(t.height, shown.maxOfOrNull { it.height } ?: 0)
+        layout(width, height) {
+            t.place(0, (height - t.height) / 2)
+            var x = t.width
+            for (p in shown) {
+                x += gap
+                p.place(x, (height - p.height) / 2)
+                x += p.width
+            }
+        }
+    }
+}
