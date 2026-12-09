@@ -1,6 +1,6 @@
 # Fernseher for Android: build plan
 
-**Status:** version 1.1, 2026-12-07. M0 started on 2026-12-07 (owner's go). The server side (the JSON API, milestone M1) is built and live.
+**Status:** version 1.2, 2026-12-09. M0 done on 2026-12-09 (started 2026-12-07 on the owner's go); M2 waits for the owner's go. The server side (the JSON API, milestone M1) is built and live.
 **Approval:** each milestone starts only when Thiesi, the owner, says so.
 **Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Fernseher website's repo and requested from its developer.
 
@@ -103,7 +103,7 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 | 0.2 | Gradle wrapper, version catalog, modules, `.debug` suffix, R8 for release, licence check. Strings in resources and test tags from day one. | `tools/check.sh build` green. *Done 2026-12-07.* |
 | 0.3 | CI (GitHub Actions): unit tests, lint, debug + unsigned release AAB, mapping.txt artifact. Emulator journeys on pinned API 35/36 images, UTC timezone. | CI green on an empty "hello" screen. *Done 2026-12-07* (build gate, journeys on API 35 and 36; the gate also green on the test runner). |
 | 0.4 | `core:ui`: station tokens (colours, type, spacing), components (lamp, chip, genre edge, card), dark theme, German and English. App icon designed, checked with the station's docs, decided by the owner. | Screenshot test of a component sheet. *Done 2026-12-07*, icon decided the same day. M0's code reviewed afresh the same day; the findings that held up are fixed. |
-| 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play |
+| 0.5 | Release dry run: the owner signs the AAB locally and uploads it to Play internal testing | Installs from Play. *Done 2026-12-09:* versionCode 1 (CI run 47928516609) signed locally, in internal testing with Play App Signing, installed on the owner's phone. Play's automatic protection (installer check) is off. The next upload needs versionCode 2. |
 
 ### M2: Phone app, read-only and without an account
 
