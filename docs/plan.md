@@ -62,6 +62,7 @@ These carry over from the website and the station. They are not up for trade-off
 | Offline cache | Whole broadcast days in Room, stored as the API delivers them. It is a cache: a schema change drops it and the next sync refills it. Sync when the app comes to the front if the last complete sync is older than 30 minutes, on pull-to-refresh, and daily in the background (WorkManager, network required). The stale notice follows the website: the last EPG grab known to the device is more than 6 hours old. | 2026-12-09 |
 | Planner | The plan is the server's (`POST plan`); the app stores only the picks (the website's selection code) and the preference, and keeps the last plan as a cache outside the backup. | 2026-12-09 |
 | App icon | The website's Televisor mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
+| Widgets | Plain RemoteViews layouts, not Glance: no extra library, and the same Robolectric screenshot tests. The launcher draws widgets in a restricted context where TextView skips an app's own fonts, so no widget (Glance or not) can show Chakra Petch, Share Tech Mono or Outfit: the widgets use the system's condensed bold sans (headings), monospace (times, channel numbers) and sans (titles), in the station's colours with the red lamp for "on air now". Redrawn by a worker when what they show changes, and at the next programme boundary by an alarm that doesn't wake the phone (exact with the reminders' permission, else within ten minutes). | 2026-12-09 |
 
 ## 4. Open questions
 
@@ -148,8 +149,8 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 
 | Slice | Content | Done when |
 |---|---|---|
-| 5.1 | Glance widget: now and next on chosen channels, tap opens the programme | Updates at programme boundaries without draining the battery |
-| 5.2 | Second widget, "my next picks" | Screenshot tests at three sizes |
+| 5.1 | Glance widget: now and next on chosen channels, tap opens the programme | Updates at programme boundaries without draining the battery. *Built 2026-12-09* (as RemoteViews, see the decision): "Jetzt und danach" / "Now and next" shows up to eight channels, chosen in its settings (Android 12+: optional, from the widget's settings; before: when placed), else the first channels of the line-up, as many as fit its size. Each row: number and channel, the lamp and what runs now (genre colour on the edge, a gap or a hidden genre said in muted text), and the time and title of what follows; a tap opens the programme, the heading opens Now. Redrawn after a sync, when the line-up, hidden genres, picks or programme data change, after a restart, a clock, time-zone or language change, and just after the next end or start among its programmes, by a non-waking alarm. Checked on the emulator (API 37): placed from the launcher's picker (its preview is the screenshot), live data, a tap opened ZDFsportstudio's page; the alarm was a plain RTC one for the next change. |
+| 5.2 | Second widget, "my next picks" | Screenshot tests at three sizes. *Built 2026-12-09:* "Vorgemerkt" / "My picks" lists the airings the plan puts on TV that haven't ended, in time order ("Today 20:15 · ZDF", or the lamp and "On until 00:00" while one runs), with a line for the picks planned in the Mediathek; empty states say what to do (nothing picked, no plan yet, nothing more on TV) and open the planner. The plan is the stored one; the worker asks for a new one when the programme data has outdated it. Screenshot tests at three sizes for both widgets, plus the drawing from the cache and the alarm in a Robolectric test. Checked on the emulator: a pick made in the app showed with its lamp. |
 
 ### M6: Android TV
 
@@ -176,4 +177,5 @@ Play's product requirements from 15 February 2027 (developer update, 2026-12-09)
 - **Short programmes in the grid** (follow-up after M3, from the website's grid change of 2026-12-09): a row with programmes of 10 minutes or less in the visible window gets "+n" over its channel cell; it, or a narrow cell, opens a sheet listing them (time range, title, genre edge, each opening its page), so programmes too short to draw stay reachable. Programmes that began before the left edge get "◂" before their start time. Computed on the device from the days data; no API change.
 - A notice when a picked programme is moved or cancelled, done locally after each sync.
 - Tablet layouts.
+- While the app is in front, notice changes made on the website without a pull to refresh: poll `GET /api/v1/me` now and then (the website's session says a cheap poll is fine; the website does the same in the other direction since 2026-12-09).
 - Casting, if a player hand-off doesn't cover it.

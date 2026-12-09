@@ -206,6 +206,13 @@ class Planner(
         }
     }
 
+    /** The stored plan if it was made for the picks as they are now, without asking the server (a widget at a programme boundary). */
+    suspend fun stored(): CurrentPlan {
+        val r = request.first() ?: return CurrentPlan.NoPicks
+        val last = withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == keyOf(r) }
+        return last?.let { CurrentPlan.Known(it) } ?: CurrentPlan.Unknown
+    }
+
     /** The plan of the picks, kept for the background and for offline use. */
     val state: Flow<PlanState> = stateOf(request, keep = true)
 

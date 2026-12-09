@@ -13,6 +13,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
+import de.networkxxiii.fernseher.widgets.Widgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         // reminders again (also once when the app starts).
         viewModelScope.launch { data.reminderInputs.collect { ReminderWorker.update(app) } }
         data.watchAccount()
+        // What the home-screen widgets show changed: they are drawn again (only if any is placed).
+        viewModelScope.launch { data.widgetInputs.collect { Widgets.update(app) } }
     }
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */

@@ -45,6 +45,41 @@
                 <data android:path="/planner" />
             </intent-filter>
         </activity>
+        <!-- The home-screen widgets (M5). -->
+        <receiver
+            android:name=".widgets.NowWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_now_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.PicksWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_picks_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_picks_info" />
+        </receiver>
+        <!-- Exported for the launcher, which opens it; it only acts for the app's own widgets. -->
+        <activity
+            android:name=".widgets.NowWidgetSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_now_name"
+            android:theme="@style/Theme.Fernseher">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- The sign-in's way back from the browser (M4): an App Link on the same verified host. -->
         <activity
             android:name=".account.SignInReturnActivity"
@@ -73,6 +108,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>

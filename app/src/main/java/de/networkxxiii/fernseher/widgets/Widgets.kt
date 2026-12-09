@@ -1,0 +1,188 @@
+package de.networkxxiii.fernseher.widgets
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
+import android.widget.RemoteViews
+import androidx.core.content.edit
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import de.networkxxiii.fernseher.core.data.CurrentPlan
+import de.networkxxiii.fernseher.core.data.FernseherData
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * The home-screen widgets (M5): "now and next" and "my picks". A worker draws them when what they
+ * show changes (programme data, line-up, hidden genres, picks; restart, clock, language), and one
+ * alarm draws them again at the next programme boundary. The alarm doesn't wake the phone: it comes
+ * when the screen is on anyway, which is when a widget is seen.
+ */
+object Widgets {
+    private const val PREFS = "widgets"
+    private const val WORK = "widgets"
+    const val ACTION_TICK = "de.networkxxiii.fernseher.action.WIDGET_TICK"
+
+    private fun ids(context: Context, provider: Class<*>): IntArray =
+        AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, provider)) ?: IntArray(0)
+
+    /** Whether any of the app's widgets is on a home screen. */
+    fun placed(context: Context): Boolean =
+        ids(context, NowWidgetProvider::class.java).isNotEmpty() || ids(context, PicksWidgetProvider::class.java).isNotEmpty()
+
+    /** Draws the widgets again soon (a newer call replaces one still waiting); nothing if none is placed. */
+    fun update(context: Context) {
+        if (!placed(context)) return
+        val request = OneTimeWorkRequestBuilder<WidgetWorker>().setInitialDelay(1, TimeUnit.SECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    /** The channels chosen for a "now and next" widget (channel keys); empty: the line-up's first ones. */
+    fun chosen(context: Context, id: Int): List<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("now_$id", null)
+            ?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+    fun choose(context: Context, id: Int, keys: List<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("now_$id", keys.joinToString(",")) }
+    }
+
+    fun forget(context: Context, ids: IntArray) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { ids.forEach { remove("now_$it") } }
+    }
+
+    /**
+     * Draws every placed widget. With [network], a plan the programme data has outdated is asked
+     * for again (the worker); without, the stored one is shown (the boundary alarm, which must be quick).
+     */
+    suspend fun draw(context: Context, network: Boolean) {
+        val manager = AppWidgetManager.getInstance(context) ?: return
+        val nowIds = ids(context, NowWidgetProvider::class.java)
+        val pickIds = ids(context, PicksWidgetProvider::class.java)
+        val data = FernseherData.get(context)
+        val now = data.clock.instant()
+        val changes = mutableListOf<Instant?>()
+        if (nowIds.isNotEmpty()) {
+            val lineup = data.lineup.first()
+            val from = now.truncatedTo(ChronoUnit.HOURS)
+            val programmes = data.guide.programmes(from, from.plus(Duration.ofHours(12))).first()
+            val hidden = data.settings.hiddenGenres.value
+            val colours = data.guide.genres(WidgetViews.lang(context)).first()
+                .mapNotNull { g -> g.colour?.let { g.code to it } }.toMap()
+            for (id in nowIds) {
+                val model = NowWidgetModel.of(now, lineup, programmes, hidden, chosen(context, id), colours)
+                manager.updateAppWidget(id, sized(manager, id) { w, h -> WidgetViews.now(context, model, w, h) })
+                changes += model.nextChange()
+            }
+        }
+        if (pickIds.isNotEmpty()) {
+            val model = when (val plan = if (network) data.planner.current() else data.planner.stored()) {
+                CurrentPlan.NoPicks -> PicksWidgetModel(now, PicksWidgetModel.State.NoPicks)
+                CurrentPlan.Unknown -> PicksWidgetModel(now, PicksWidgetModel.State.Unknown)
+                is CurrentPlan.Known -> {
+                    val names = data.guide.channels.first().flatMap { c -> c.variants.map { it.slug to it.name } }.toMap()
+                    PicksWidgetModel.of(now, plan.plan.result, names)
+                }
+            }
+            for (id in pickIds) manager.updateAppWidget(id, sized(manager, id) { w, h -> WidgetViews.picks(context, model, w, h) })
+            changes += model.nextChange()
+        }
+        schedule(context, changes.filterNotNull().minOrNull())
+    }
+
+    /** The views for each size the launcher shows the widget at (Android 12+), else for its portrait size. */
+    private fun sized(manager: AppWidgetManager, id: Int, build: (Float, Float) -> RemoteViews): RemoteViews {
+        val options: Bundle = manager.getAppWidgetOptions(id)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            if (!sizes.isNullOrEmpty()) return RemoteViews(sizes.distinct().take(8).associateWith { build(it.width, it.height) })
+        }
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
+        return build(width.toFloat(), height.toFloat())
+    }
+
+    private fun tick(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, NowWidgetProvider::class.java).setAction(ACTION_TICK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /**
+     * The next drawing, just after [at]: an alarm that doesn't wake the phone. Exact where the
+     * reminders' permission allows it, else within ten minutes after.
+     */
+    fun schedule(context: Context, at: Instant?) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = tick(context)
+        alarms.cancel(pending)
+        if (at == null) return
+        val time = at.toEpochMilli() + 1_000
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+            alarms.setExact(AlarmManager.RTC, time, pending)
+        } else {
+            alarms.setWindow(AlarmManager.RTC, time, TimeUnit.MINUTES.toMillis(10), pending)
+        }
+    }
+}
+
+/** Draws the widgets, with the network for an outdated plan. */
+class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        Widgets.draw(applicationContext, network = true)
+        return Result.success()
+    }
+}
+
+/** The widgets' common callbacks: drawn when placed, resized or after a restart; their choice forgotten when removed. */
+abstract class StationWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = Widgets.update(context)
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = Widgets.update(context)
+
+    override fun onDeleted(context: Context, ids: IntArray) = Widgets.forget(context, ids)
+
+    override fun onDisabled(context: Context) {
+        if (!Widgets.placed(context)) Widgets.schedule(context, null)
+    }
+}
+
+/** "Now and next" on chosen channels. Also receives the boundary alarm, which draws both widgets at once. */
+class NowWidgetProvider : StationWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Widgets.ACTION_TICK) {
+            val result = goAsync()
+            CoroutineScope(Dispatchers.Default).launch {
+                try {
+                    Widgets.draw(context.applicationContext, network = false)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // The next change or the worker draws them.
+                } finally {
+                    result.finish()
+                }
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+}
+
+/** "My picks": the next airings the plan puts on TV. */
+class PicksWidgetProvider : StationWidgetProvider()

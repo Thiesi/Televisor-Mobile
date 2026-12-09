@@ -35,8 +35,14 @@ sealed interface OpenRequest {
     /** The browser came back from a sign-in (`/app/callback`): its code and state, or its error. */
     data class SignIn(val code: String?, val state: String?, val error: String?) : OpenRequest
 
-    /** A main tab (the guide for the start page, the planner for `/planner`). */
-    data class ToTab(val tab: Tab) : OpenRequest
+    /** A main tab (the guide for the start page, the planner for `/planner`; a widget's heading). */
+    data class ToTab(val tab: Tab) : OpenRequest {
+        fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(Uri.fromParts("open", "tab-${tab.name}", null))
+            .putExtra(EXTRA_TAB, tab.name)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
 
     companion object {
         /** The website's host: its links open in the app (App Links). */
@@ -45,6 +51,7 @@ sealed interface OpenRequest {
         private const val EXTRA_PROGRAMME = "de.networkxxiii.fernseher.extra.PROGRAMME"
         private const val EXTRA_PLAY = "de.networkxxiii.fernseher.extra.PLAY"
         private const val EXTRA_TOKEN = "de.networkxxiii.fernseher.extra.TOKEN"
+        private const val EXTRA_TAB = "de.networkxxiii.fernseher.extra.TAB"
         private val SLUG = Regex("^[a-z0-9-]{1,64}$")
 
         /**
@@ -68,6 +75,8 @@ sealed interface OpenRequest {
                 return Programme(id, intent.getBooleanExtra(EXTRA_PLAY, false))
             }
             if (intent.action != Intent.ACTION_VIEW) return null
+            // Opening a tab is harmless, so it needs no token.
+            intent.getStringExtra(EXTRA_TAB)?.let { name -> return Tab.entries.firstOrNull { it.name == name }?.let(::ToTab) }
             return intent.data?.let(::fromLink)
         }
 

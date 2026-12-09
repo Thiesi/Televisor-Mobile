@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="tagline">The TV guide without ads and without tracking.</string>
 
     <string name="tab_now">Now</string>
@@ -214,4 +214,25 @@
     <string name="reminder_play">Play in the Mediathek</string>
     <string name="reminder_later">Remind me later</string>
     <string name="reminder_mediathek">Probably in the Mediathek now</string>
+    <string name="widget_now_name">Now and next</string>
+    <string name="widget_now_description">What\'s on your channels now and what comes next.</string>
+    <string name="widget_picks_name">My picks</string>
+    <string name="widget_picks_title">My picks</string>
+    <string name="widget_picks_description">Your next picks, as the planner places them.</string>
+    <string name="widget_no_data">No programme data yet. Open Televisor to load it.</string>
+    <string name="widget_no_picks">Nothing picked yet. Pick programmes in Televisor with “+”.</string>
+    <string name="widget_no_plan">The plan for your picks isn\'t here yet. Open the planner.</string>
+    <string name="widget_nothing_ahead">Nothing more on TV in the plan.</string>
+    <string name="widget_today">Today</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_on_air_until">On until %1$s</string>
+    <string name="widget_row_now">now %1$s, until %2$s</string>
+    <string name="widget_row_next">then at %1$s %2$s</string>
+    <string name="widget_setup_note" tools:ignore="PluralsCandidate">Up to %1$d channels, in the order of your line-up. With none chosen, the widget shows the first channels of the line-up.</string>
+    <string name="widget_setup_channel">Show %1$s in the widget</string>
+    <string name="widget_setup_done">Done</string>
+    <plurals name="widget_mediathek">
+        <item quantity="one">1 pick in the Mediathek</item>
+        <item quantity="other">%d picks in the Mediathek</item>
+    </plurals>
 </resources>

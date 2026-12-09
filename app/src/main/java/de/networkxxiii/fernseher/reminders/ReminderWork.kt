@@ -89,7 +89,10 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
 /** The system's moments when alarms are lost or due times move: restart, update, clock, permission. */
 class ReminderSystemReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action in ACTIONS) ReminderWorker.update(context)
+        if (intent.action in ACTIONS) {
+            ReminderWorker.update(context)
+            de.networkxxiii.fernseher.widgets.Widgets.update(context)
+        }
     }
 
     private companion object {
@@ -98,6 +101,7 @@ class ReminderSystemReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_LOCALE_CHANGED,
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
         )
     }

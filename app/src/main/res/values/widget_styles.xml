@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Widget type. The launcher draws widgets in a restricted context, where TextView skips the
+         app's own fonts: the station's faces can't reach a home-screen widget, so the widgets use
+         the system's closest ones, in the station's colours. -->
+    <style name="WidgetHeading">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="WidgetMono">
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="WidgetBody">
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="WidgetBody.Medium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>

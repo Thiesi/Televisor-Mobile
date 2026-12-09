@@ -108,6 +108,14 @@ class FernseherData(
         settings.reminderMinutes,
     ) { key, epg, minutes -> listOf(key, epg, minutes) }.distinctUntilChanged()
 
+    /** What the home-screen widgets show: line-up, hidden genres, picks and their preference, programme data. */
+    val widgetInputs: Flow<List<Any?>> = combine(
+        settings.lineupSpec,
+        settings.hiddenGenres,
+        planner.requestKey,
+        guide.status.map { it.epgUpdated }.distinctUntilChanged(),
+    ) { lineup, hidden, key, epg -> listOf(lineup, hidden, key, epg) }.distinctUntilChanged()
+
     companion object {
         @Volatile private var instance: FernseherData? = null
 
