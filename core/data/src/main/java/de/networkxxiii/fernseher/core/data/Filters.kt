@@ -28,11 +28,12 @@ object Filters {
      * Every word in the title or the episode title. As on the website, the title is normalised but the
      * episode title is only lower-cased, so "borse" finds "Börse" in a title but not in an episode title.
      */
-    fun matches(p: Programme, words: List<String>): Boolean {
-        if (words.isEmpty()) return true
-        val hay = "${normalize(p.title)} ${p.subtitle.lowercase(Locale.ROOT)}"
-        return words.all { it in hay }
-    }
+    fun matches(p: Programme, words: List<String>): Boolean = words.isEmpty() || matches(haystack(p), words)
+
+    /** What the words are looked for in; worth keeping when many filters run over the same programmes. */
+    fun haystack(p: Programme): String = "${normalize(p.title)} ${p.subtitle.lowercase(Locale.ROOT)}"
+
+    fun matches(haystack: String, words: List<String>): Boolean = words.all { it in haystack }
 
     /**
      * The genre filters. A programme whose genre is unknown matches no chosen genre, and is never left

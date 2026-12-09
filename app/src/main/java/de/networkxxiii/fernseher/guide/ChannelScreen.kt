@@ -92,19 +92,11 @@ object ChannelTags {
     const val BACK = "channel_back"
     const val DAY_BEFORE = "channel_day_before"
     const val DAY_AFTER = "channel_day_after"
-    fun choose(code: String) = "channel_choose_$code"
-    fun leaveOut(code: String) = "channel_leave_out_$code"
+    val FILTER = FilterTags("channel")
+    fun choose(code: String) = FILTER.choose(code)
+    fun leaveOut(code: String) = FILTER.leaveOut(code)
     fun variant(slug: String) = "channel_variant_$slug"
     fun gap(start: Instant) = "channel_gap_${start.epochSecond}"
-}
-
-/** The website's genre and text filters for one view. A genre is chosen or left out, never both. */
-data class Filter(val chosen: Set<String> = emptySet(), val leftOut: Set<String> = emptySet(), val text: String = "") {
-    val words: List<String> get() = Filters.words(text)
-    val active: Boolean get() = chosen.isNotEmpty() || leftOut.isNotEmpty() || words.isNotEmpty()
-
-    fun choose(code: String, on: Boolean) = copy(chosen = if (on) chosen + code else chosen - code, leftOut = leftOut - code)
-    fun leaveOut(code: String, on: Boolean) = copy(leftOut = if (on) leftOut + code else leftOut - code, chosen = chosen - code)
 }
 
 /** What the channel page lists for a day under a filter (the website's `views.channel`). */
@@ -153,12 +145,7 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
     val day: StateFlow<LocalDate> = handle.getStateFlow(DAY, route.day)
         .map(LocalDate::ofEpochDay)
         .stateIn(viewModelScope, SharingStarted.Eagerly, LocalDate.ofEpochDay(route.day))
-    val filter: StateFlow<Filter> = combine(
-        handle.getStateFlow(CHOSEN, ""),
-        handle.getStateFlow(LEFT_OUT, ""),
-        handle.getStateFlow(TEXT, ""),
-    ) { g, x, q -> Filter(g.toCodes(), x.toCodes(), q) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Filter())
+    val filter: StateFlow<Filter> = handle.filterFlow().stateIn(viewModelScope, SharingStarted.Eagerly, Filter())
 
     /** The channel whose variants include [slug]; null until the cache is read or if it is gone. */
     val channel: StateFlow<Channel?> = combine(data.guide.channels, slug) { list, s ->
@@ -186,20 +173,11 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
         handle[SLUG] = slug
     }
 
-    fun filter(f: Filter) {
-        handle[CHOSEN] = f.chosen.joinToString(",")
-        handle[LEFT_OUT] = f.leftOut.joinToString(",")
-        handle[TEXT] = f.text
-    }
-
-    private fun String.toCodes(): Set<String> = split(',').filter { it.isNotEmpty() }.toSet()
+    fun filter(f: Filter) = handle.setFilter(f)
 
     private companion object {
         const val SLUG = "variant"
         const val DAY = "d"
-        const val CHOSEN = "g"
-        const val LEFT_OUT = "x"
-        const val TEXT = "q"
     }
 }
 
@@ -324,7 +302,7 @@ fun ChannelContent(
                 )
                 StaleNotice(status, now)
                 if (view != null && view.all > 0) {
-                    FilterPanel(filter, filterable, onFilter)
+                    FilterPanel(filter, filterable, onFilter, ChannelTags.FILTER)
                     if (filter.active) {
                         Text(
                             pluralStringResource(R.plurals.filter_count, view.all, view.matching, view.all),
@@ -371,71 +349,6 @@ fun ChannelContent(
                         .padding(horizontal = Spacing.L)
                         .testTag(ChannelTags.EMPTY),
                 )
-            }
-        }
-    }
-}
-
-/** The text field, the genre chips and, folded away until used, the genres to leave out. */
-@Composable
-private fun FilterPanel(filter: Filter, genres: List<Genre>, onFilter: (Filter) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
-        StationTextField(
-            value = filter.text,
-            onValueChange = { onFilter(filter.copy(text = it)) },
-            placeholder = stringResource(R.string.filter_text),
-            label = stringResource(R.string.filter_text_label),
-            modifier = Modifier.testTag(ChannelTags.FILTER_TEXT),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            genres.forEach { g ->
-                GenreChip(
-                    g.label, GenreColors.colorFromHex(g.colour), g.code in filter.chosen, GenreFilter.Choose,
-                    onToggle = { onFilter(filter.choose(g.code, it)) },
-                    modifier = Modifier.testTag(ChannelTags.choose(g.code)),
-                )
-            }
-            if (filter.chosen.isNotEmpty()) {
-                StationButton(
-                    stringResource(R.string.filter_all_genres),
-                    onClick = { onFilter(filter.copy(chosen = emptySet())) },
-                    kind = ButtonKind.Ghost,
-                )
-            }
-        }
-        if (filter.chosen.isNotEmpty()) {
-            Text(stringResource(R.string.filter_unknown_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
-        }
-        var open by rememberSaveable { mutableStateOf(filter.leftOut.isNotEmpty()) }
-        val names = genres.filter { it.code in filter.leftOut }.joinToString(", ") { it.label }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { open = !open }
-                .semantics {
-                    // TalkBack announces "expanded" or "collapsed".
-                    if (open) collapse { open = false; true } else expand { open = true; true }
-                }
-                .testTag(ChannelTags.LEAVE_OUT)
-                .padding(vertical = Spacing.M),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.S),
-        ) {
-            Text(if (open) "▾" else "▸", style = MaterialTheme.typography.bodyMedium, color = StationColors.Steel)
-            Text(
-                stringResource(R.string.filter_leave_out) + if (names.isNotEmpty()) ": $names" else "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = StationColors.Text,
-            )
-        }
-        if (open) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                genres.forEach { g ->
-                    GenreChip(
-                        g.label, GenreColors.colorFromHex(g.colour), g.code in filter.leftOut, GenreFilter.LeaveOut,
-                        onToggle = { onFilter(filter.leaveOut(g.code, it)) },
-                        modifier = Modifier.testTag(ChannelTags.leaveOut(g.code)),
-                    )
-                }
             }
         }
     }

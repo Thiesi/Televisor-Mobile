@@ -33,6 +33,7 @@ import de.networkxxiii.fernseher.core.ui.GenreColors
 import de.networkxxiii.fernseher.core.ui.GenreSwatch
 import de.networkxxiii.fernseher.core.ui.InfoChip
 import de.networkxxiii.fernseher.core.ui.OnAirLamp
+import de.networkxxiii.fernseher.core.ui.MonoSmall
 import de.networkxxiii.fernseher.core.ui.Spacing
 import de.networkxxiii.fernseher.core.ui.StationColors
 import de.networkxxiii.fernseher.core.ui.TimeText
@@ -91,7 +92,14 @@ private val FLAG_CHIPS = listOf(
  * lamp, genre and flags. The programme on air is lighter; one that has ended is dimmed.
  */
 @Composable
-fun ProgrammeItem(p: Programme, genre: Genre?, now: Instant, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun ProgrammeItem(
+    p: Programme,
+    genre: Genre?,
+    now: Instant,
+    modifier: Modifier = Modifier,
+    channel: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     val onAir = p.isOnAir(now)
     val past = !p.end.isAfter(now)
     Column(
@@ -116,7 +124,7 @@ fun ProgrammeItem(p: Programme, genre: Genre?, now: Instant, modifier: Modifier 
         if (p.subtitle.isNotEmpty()) {
             Text(p.subtitle, style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
         }
-        val hasMeta = onAir || genre != null || p.mediathek || p.flags.any { f -> FLAG_CHIPS.any { it.first == f } }
+        val hasMeta = channel != null || onAir || genre != null || p.mediathek || p.flags.any { f -> FLAG_CHIPS.any { it.first == f } }
         if (hasMeta) {
             FlowRow(
                 Modifier.padding(top = Spacing.Xxs),
@@ -124,6 +132,8 @@ fun ProgrammeItem(p: Programme, genre: Genre?, now: Instant, modifier: Modifier 
                 verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
+                // The website's `.chan`: which channel, in lists across channels.
+                if (channel != null) Text(channel, style = MonoSmall, color = StationColors.TextMuted)
                 if (onAir) OnAirLamp()
                 if (genre != null) GenreTag(genre)
                 FlagChips(p)

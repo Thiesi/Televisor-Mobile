@@ -167,6 +167,13 @@ interface CacheDao {
     @Query("SELECT * FROM programme WHERE end_s > :fromS AND start_s < :toS ORDER BY channel, start_s")
     fun observeProgrammes(fromS: Long, toS: Long): Flow<List<ProgrammeRow>>
 
+    /** Programmes running at or after [fromS], by start, without their descriptions (search reads ~30 days). */
+    @Query(
+        "SELECT id, day, channel, start_s, end_s, title, subtitle, '' AS description, genre, flags, min_age, " +
+            "mediathek, rerun_group FROM programme WHERE end_s > :fromS ORDER BY start_s",
+    )
+    fun observeProgrammesFrom(fromS: Long): Flow<List<ProgrammeRow>>
+
     @Query("SELECT * FROM programme WHERE id = :id")
     suspend fun programme(id: Long): ProgrammeRow?
 }

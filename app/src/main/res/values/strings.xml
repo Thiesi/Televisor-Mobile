@@ -106,4 +106,14 @@
     <string name="programme_play_failed">Der Stream konnte gerade nicht abgerufen werden.</string>
     <string name="programme_no_player">Auf diesem Gerät ist keine App installiert, die diesen Stream abspielen kann, zum Beispiel VLC.</string>
     <string name="programme_more_channels">+%1$d</string>
+    <string name="search_from_now">Ab jetzt</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d Sendung</item>
+        <item quantity="other">%1$d Sendungen</item>
+    </plurals>
+    <plurals name="search_more">
+        <item quantity="one">nur die ersten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
+        <item quantity="other">nur die ersten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
+    </plurals>
+    <string name="search_none">In diesem Zeitraum passt nichts zum Filter.</string>
 </resources>

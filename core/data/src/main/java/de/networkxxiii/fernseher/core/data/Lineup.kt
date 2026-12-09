@@ -2,14 +2,23 @@ package de.networkxxiii.fernseher.core.data
 
 import java.time.Instant
 
-/** One channel as the user's line-up shows it: [slug] is the regional variant in use. */
-data class LineupEntry(val key: String, val slug: String, val name: String, val number: Int)
+/**
+ * One channel as the user's line-up shows it: [slug] is the regional variant in use; [variants] are all
+ * of its variants, the one in use first (search and the planner cover them all, as on the website).
+ */
+data class LineupEntry(
+    val key: String,
+    val slug: String,
+    val name: String,
+    val number: Int,
+    val variants: List<Variant> = listOf(Variant(slug, name)),
+)
 
 object Lineup {
     /** The default line-up: every channel in the API's order, each with its default variant. */
     fun default(channels: List<Channel>): List<LineupEntry> = channels.mapNotNull { c ->
         val variant = c.variants.firstOrNull() ?: return@mapNotNull null
-        LineupEntry(c.key, variant.slug, variant.name, c.number)
+        LineupEntry(c.key, variant.slug, variant.name, c.number, c.variants)
     }
 }
 

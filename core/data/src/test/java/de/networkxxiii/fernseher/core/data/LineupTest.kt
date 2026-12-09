@@ -22,7 +22,10 @@ class LineupTest {
     @Test
     fun theDefaultLineupUsesEachChannelsDefaultVariant() {
         assertEquals(
-            listOf(LineupEntry("das-erste", "das-erste", "Das Erste", 1), LineupEntry("ndr-fs-hh", "ndr-fs-hh", "NDR Hamburg", 2)),
+            listOf(
+                LineupEntry("das-erste", "das-erste", "Das Erste", 1),
+                LineupEntry("ndr-fs-hh", "ndr-fs-hh", "NDR Hamburg", 2, channels[1].variants),
+            ),
             Lineup.default(channels),
         )
     }

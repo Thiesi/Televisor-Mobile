@@ -35,6 +35,10 @@ class GuideRepository(db: CacheDatabase, private val syncer: Syncer) {
     fun programmes(from: Instant, to: Instant): Flow<List<Programme>> =
         dao.observeProgrammes(from.epochSecond, to.epochSecond).map { rows -> rows.map { it.toProgramme() } }
 
+    /** Programmes still running at [from] or later, by start; their descriptions are left empty. */
+    fun upcoming(from: Instant): Flow<List<Programme>> =
+        dao.observeProgrammesFrom(from.epochSecond).map { rows -> rows.map { it.toProgramme() } }
+
     suspend fun programme(id: Long): Programme? = dao.programme(id)?.toProgramme()
 
     /** Pull to refresh: a sync now, whatever the age of the data. */

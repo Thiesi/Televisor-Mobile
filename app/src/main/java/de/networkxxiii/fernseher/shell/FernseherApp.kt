@@ -35,6 +35,7 @@ import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
+import de.networkxxiii.fernseher.search.SearchScreen
 import de.networkxxiii.fernseher.programme.ProgrammeScreen
 import de.networkxxiii.fernseher.core.ui.StationColors
 import java.time.Instant
@@ -126,7 +127,7 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
             )
         }
-        composable<SearchRoute> { PlaceholderScreen(Tab.Search, status, now, onRefresh) }
+        composable<SearchRoute> { SearchScreen(status, now, onProgramme = { navController.navigate(ProgrammeRoute(it)) }) }
         composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
         composable<SettingsRoute> { PlaceholderScreen(Tab.Settings, status, now, onRefresh) }
     }

@@ -97,4 +97,14 @@
     <string name="programme_play_failed">The stream couldn’t be fetched just now.</string>
     <string name="programme_no_player">No app on this device can play this stream; VLC, for example, can.</string>
     <string name="programme_more_channels">+%1$d</string>
+    <string name="search_from_now">From now</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d programme</item>
+        <item quantity="other">%1$d programmes</item>
+    </plurals>
+    <plurals name="search_more">
+        <item quantity="one">only the first %1$d are shown; narrow it down with the filters</item>
+        <item quantity="other">only the first %1$d are shown; narrow it down with the filters</item>
+    </plurals>
+    <string name="search_none">Nothing matches the filter in this period.</string>
 </resources>
