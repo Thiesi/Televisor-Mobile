@@ -106,7 +106,7 @@ object PlannerTags {
 }
 
 /** The website's planner link for a selection. */
-fun shareUrl(picks: List<Pick>) = "https://fernseher.networkxxiii.de/planner?p=" + Selection.encode(picks)
+fun shareUrl(picks: List<Pick>) = "https://televisor.networkxxiii.de/planner?p=" + Selection.encode(picks)
 
 class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val data = FernseherData.get(app)

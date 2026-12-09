@@ -132,7 +132,7 @@ class FernseherApi(
     private data class ErrorDetail(val status: Int = 0, val message: String = "")
 
     companion object {
-        val PRODUCTION: HttpUrl = "https://fernseher.networkxxiii.de/api/v1/".toHttpUrl()
+        val PRODUCTION: HttpUrl = "https://televisor.networkxxiii.de/api/v1/".toHttpUrl()
         private val JSON = "application/json".toMediaType()
     }
 }

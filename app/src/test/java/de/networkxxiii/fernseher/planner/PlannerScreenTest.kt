@@ -102,7 +102,7 @@ class PlannerScreenTest {
         compose.onNode(hasTestTag(PlannerTags.ONLINE) and hasAnyDescendantText("~60 %")).assertExists()
         compose.onNode(hasTestTag(PlannerTags.ONLINE) and hasAnyDescendantText("Ausgewichen wegen Überschneidung mit", substring = true)).assertExists()
         compose.onNode(hasTestTag(PlannerTags.LOST) and hasAnyDescendantText("Keine passende Ausstrahlung", substring = true)).assertExists()
-        compose.onNode(hasTestTag(PlannerTags.SHARE_LINK) and hasText("https://fernseher.networkxxiii.de/planner?p=3.5.7")).assertExists()
+        compose.onNode(hasTestTag(PlannerTags.SHARE_LINK) and hasText("https://televisor.networkxxiii.de/planner?p=3.5.7")).assertExists()
 
         // ✕ takes a pick out, and the plan is asked for again.
         tag(PlannerTags.remove(7)).performClick()

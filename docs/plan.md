@@ -71,7 +71,7 @@ None at the moment. New questions for the owner go here.
 
 ### 5.1 The API (server side, built)
 
-Base URL `https://televisor.networkxxiii.de/api/v1/`. Until the new host answers, the app still asks the former `fernseher.networkxxiii.de`, which then redirects. The OpenAPI schema is at `/api/v1/openapi.json`; contract tests check it in both repos.
+Base URL `https://televisor.networkxxiii.de/api/v1/`. The former `fernseher.networkxxiii.de` redirects to it (301, and 308 for POST), so 0.2.0 still works. The OpenAPI schema is at `/api/v1/openapi.json`; contract tests check it in both repos.
 
 - Endpoints: `GET /api/v1/` (index: days available, `archive_first`), `channels`, `genres?lang=`, `days/{date}`, `events/{id}`, `media/{id}/stream[?q=]`, `search?q=&g=[&when=past]`, `POST plan`.
 - Answers set no cookie, carry `X-Fernseher-API: 1`, and errors (429 included) are JSON.
