@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import de.networkxxiii.fernseher.core.ui.FernseherTheme
+import de.networkxxiii.fernseher.shell.FernseherApp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -16,6 +17,6 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        setContent { FernseherTheme { HelloScreen() } }
+        setContent { FernseherTheme { FernseherApp() } }
     }
 }

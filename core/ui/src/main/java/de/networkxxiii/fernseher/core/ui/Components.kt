@@ -48,7 +48,7 @@ private val LampShape = RoundedCornerShape(2.dp)
  * phone set to Turkish shows the German strings and must not turn "Teilen" into "TEİLEN".
  */
 @Composable
-private fun String.uppercaseForUi(): String =
+fun String.uppercaseForUi(): String =
     uppercase(java.util.Locale.forLanguageTag(stringResource(R.string.ui_locale)))
 
 /** Draws a vertical edge bar on the start side (left, or right in right-to-left layouts). */

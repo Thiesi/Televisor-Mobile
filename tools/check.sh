@@ -43,10 +43,12 @@ gradle() {
 }
 
 build() {
-    step unit-tests gradle :app:testDebugUnitTest :core:ui:testDebugUnitTest
-    step screenshots gradle :core:ui:verifyRoborazziDebug
+    # Unqualified task names run in every module that has the task, so a new module is checked without
+    # changing this file.
+    step unit-tests gradle testDebugUnitTest
+    step screenshots gradle verifyRoborazziDebug
     step assemble gradle :app:assembleDebug :app:assembleRelease
-    step lint gradle :app:lintDebug :core:ui:lintDebug
+    step lint gradle lintDebug
     step release-bundle gradle :app:bundleRelease
     step licences gradle :app:checkLicenceCoverage
     step android-test-apk gradle :app:assembleDebugAndroidTest

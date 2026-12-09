@@ -2,5 +2,14 @@
 <resources>
     <string name="app_name" translatable="false">Fernseher</string>
     <string name="network_name" translatable="false">NETWORK XXIII</string>
-    <string name="hello_tagline">Das Fernsehprogramm ohne Werbung und ohne Tracking.</string>
+    <string name="tagline">Das Fernsehprogramm ohne Werbung und ohne Tracking.</string>
+
+    <!-- Main navigation: five tabs; the labels are set in capitals and must fit 64 dp. -->
+    <string name="tab_now">Jetzt</string>
+    <string name="tab_guide">Programm</string>
+    <string name="tab_search">Suche</string>
+    <string name="tab_planner">Planer</string>
+    <string name="tab_settings">Optionen</string>
+
+    <string name="screen_being_built">Diese Ansicht ist noch im Aufbau.</string>
 </resources>

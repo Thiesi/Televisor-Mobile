@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -57,6 +59,9 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(project(":core:ui"))
     implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.navigation.compose)
+    implementation(libs.serialization.json)
     implementation(libs.compose.tooling.preview)
     debugImplementation(libs.compose.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
@@ -66,11 +71,20 @@ dependencies {
     testImplementation(libs.androidx.test.ext)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test)
+    testImplementation(libs.espresso.core)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.rule)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.espresso.core)
+}
+
+// Reference screenshots live in the repository; CI verifies against them (verifyRoborazziDebug).
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
 }
 
 // Every artifact the release app ships must be named in the in-app licence list, one by one or by a
