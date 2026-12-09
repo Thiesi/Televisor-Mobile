@@ -22,6 +22,7 @@ import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Pick
 import de.networkxxiii.fernseher.core.data.Reminder
 import de.networkxxiii.fernseher.settings.SettingsTags
+import de.networkxxiii.fernseher.shell.OpenRequest
 import de.networkxxiii.fernseher.shell.Tab
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -46,10 +47,12 @@ import org.robolectric.shadows.ShadowAlarmManager
 @RunWith(AndroidJUnit4::class)
 class ReminderTest {
     private val server = MockWebServer()
+
+    @Volatile private var plan = PLAN
     private val data = TestDataRule(TestFixtures.WITH_PROGRAMME) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.url.encodedPath == "/api/v1/plan") MockResponse.Builder().code(200).body(PLAN).build()
+                if (request.url.encodedPath == "/api/v1/plan") MockResponse.Builder().code(200).body(plan).build()
                 else MockResponse.Builder().code(404).build()
         }
         server.start()
@@ -106,6 +109,52 @@ class ReminderTest {
         runWorker()
         assertTrue(ReminderAlarms(app).scheduled().isEmpty())
         assertTrue(alarmManager.scheduledAlarms.isEmpty())
+    }
+
+    @Test
+    fun aPickExpectedInTheMediathekIsRemindedAfterItsAiring() {
+        plan = PLAN.replace(""""kind":"mediathek","start":null,"end":null,"event":null,"channels":[],"media":null,"certainty":1.0""", """"kind":"mediathek","start":null,"end":null,"event":null,"channels":[],"media":null,"certainty":0.6""")
+        check(plan != PLAN)
+        settings.setPicks(listOf(Pick(3), Pick(5)))
+        settings.setReminderMinutes(10)
+        runWorker()
+        val online = ReminderAlarms(app).scheduled().single { it.pick == 5L }
+        // Programme 5 runs 12:30–13:25 on arte: due when it ends.
+        assertEquals(Reminder.Kind.Mediathek, online.kind)
+        assertEquals(TestFixtures.at("13:25"), online.at)
+        assertEquals("arte", online.channel)
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun aTvReminderOpensTheAiringAndCanComeAgainLater() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val r = reminder(3, "13:50", end = "15:00").copy(event = 33)
+        ReminderNotifications.show(app, r, TestFixtures.at("13:50"))
+        val shown = notifications.allNotifications.single()
+        assertEquals(listOf("Öffnen", "Später erinnern"), shown.actions.map { it.title.toString() })
+        assertEquals(OpenRequest(33), OpenRequest.from(shadowOf(shown.contentIntent).savedIntent))
+
+        // "Remind me later": the notification goes, and comes again in ten minutes.
+        val later = shadowOf(shown.actions[1].actionIntent).savedIntent
+        val before = System.currentTimeMillis()
+        ReminderReceiver().onReceive(app, later)
+        assertTrue(notifications.allNotifications.isEmpty())
+        val again = alarmManager.scheduledAlarms.single()
+        assertTrue(again.triggerAtTime - before in ReminderAlarms.SNOOZE_MS - 1_000..ReminderAlarms.SNOOZE_MS + 5_000)
+        assertTrue(ReminderAlarms(app).scheduled().isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun aMediathekReminderOffersToPlayIt() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val r = reminder(5, "13:25").copy(kind = Reminder.Kind.Mediathek)
+        ReminderNotifications.show(app, r, TestFixtures.at("13:25"))
+        val shown = notifications.allNotifications.single()
+        assertEquals("Jetzt wohl in der Mediathek", shown.extras.getCharSequence("android.text").toString())
+        assertEquals(listOf("In der Mediathek abspielen", "Öffnen"), shown.actions.map { it.title.toString() })
+        assertEquals(OpenRequest(5, play = true), OpenRequest.from(shadowOf(shown.actions[0].actionIntent).savedIntent))
     }
 
     @Test

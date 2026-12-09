@@ -19,12 +19,14 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.core.data.Airing
 import de.networkxxiii.fernseher.core.data.CurrentPlan
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Reminder
 import de.networkxxiii.fernseher.core.data.Reminders
 import de.networkxxiii.fernseher.core.ui.StationColors
+import de.networkxxiii.fernseher.shell.OpenRequest
 import androidx.compose.ui.graphics.toArgb
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -53,7 +55,13 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             CurrentPlan.Unknown -> Result.retry()
             is CurrentPlan.Known -> {
                 val names = data.guide.channels.first().flatMap { c -> c.variants.map { it.slug to it.name } }.toMap()
-                val list = Reminders.of(current.plan.result, minutes, data.clock.instant())
+                // The picks' own airings, for those the plan expects in the Mediathek after them.
+                val expected = current.plan.result.assignments
+                    .filter { it.option?.kind == "mediathek" && (it.option?.certainty ?: 1.0) < 1.0 }
+                val airings = expected.mapNotNull { a ->
+                    data.guide.programme(a.event)?.let { a.event to Airing(it.start, it.end, it.channel) }
+                }.toMap()
+                val list = Reminders.of(current.plan.result, minutes, data.clock.instant(), airings)
                     .map { it.copy(channel = names[it.channel] ?: it.channel) }
                 alarms.replace(list)
                 Result.success()
@@ -92,14 +100,17 @@ class ReminderSystemReceiver : BroadcastReceiver() {
     }
 }
 
-/** A reminder is due: the notification, unless the programme has ended meanwhile. */
+/** A reminder is due (the notification, unless it is no longer current), or "Remind me later" was tapped. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ReminderAlarms.ACTION) return
-        val reminder = intent.getStringExtra(ReminderAlarms.EXTRA)?.let { text ->
-            Reminder.fromJson(text)
-        } ?: return
-        ReminderNotifications.show(context, reminder, Instant.now())
+        val reminder = intent.getStringExtra(ReminderAlarms.EXTRA)?.let(Reminder::fromJson) ?: return
+        when (intent.action) {
+            ReminderAlarms.ACTION -> ReminderNotifications.show(context, reminder, Instant.now())
+            ReminderAlarms.SNOOZE -> {
+                NotificationManagerCompat.from(context).cancel(ReminderNotifications.id(reminder.pick))
+                ReminderAlarms(context).snooze(reminder, Instant.now())
+            }
+        }
     }
 }
 
@@ -119,29 +130,51 @@ object ReminderNotifications {
         return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    /** Shows [r]; nothing if the programme has ended or notifications are off. */
+    private fun activity(context: Context, open: OpenRequest, tag: String): PendingIntent = PendingIntent.getActivity(
+        context, 0, open.intent(context, tag), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /**
+     * Shows [r], unless it is no longer current or notifications are off. A TV reminder opens the
+     * airing and offers "Remind me later" while that leaves time before the end; a Mediathek reminder
+     * offers to play it.
+     */
     fun show(context: Context, r: Reminder, now: Instant) {
-        if (!r.end.isAfter(now) || !allowed(context)) return
+        if (!r.current(now) || !allowed(context)) return
         createChannel(context)
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        val open = activity(context, OpenRequest(r.event), "${r.pick}/open")
         val time = Formats.hm(r.start) + "–" + Formats.hm(r.end)
-        val text = if (r.channel.isEmpty()) time else context.getString(R.string.reminder_text, time, r.channel)
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val text = when {
+            r.kind == Reminder.Kind.Mediathek -> context.getString(R.string.reminder_mediathek)
+            r.channel.isEmpty() -> time
+            else -> context.getString(R.string.reminder_text, time, r.channel)
+        }
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(StationColors.Steel.toArgb())
             .setContentTitle(r.title)
             .setContentText(text)
             .setSubText(r.subtitle.ifEmpty { null })
-            .setWhen(r.start.toEpochMilli())
+            .setWhen((if (r.kind == Reminder.Kind.Tv) r.start else r.at).toEpochMilli())
             .setShowWhen(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .build()
+        if (r.kind == Reminder.Kind.Mediathek) {
+            val play = activity(context, OpenRequest(r.event, play = true), "${r.pick}/play")
+            builder.addAction(0, context.getString(R.string.reminder_play), play)
+        }
+        builder.addAction(0, context.getString(R.string.reminder_open), open)
+        if (r.kind == Reminder.Kind.Tv && now.plusMillis(ReminderAlarms.SNOOZE_MS).isBefore(r.end)) {
+            val later = PendingIntent.getBroadcast(
+                context, 0, ReminderAlarms.intent(context, r, ReminderAlarms.SNOOZE),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, context.getString(R.string.reminder_later), later)
+        }
         try {
-            NotificationManagerCompat.from(context).notify(id(r.pick), notification)
+            NotificationManagerCompat.from(context).notify(id(r.pick), builder.build())
         } catch (_: SecurityException) {
             // The permission was taken away a moment ago.
         }

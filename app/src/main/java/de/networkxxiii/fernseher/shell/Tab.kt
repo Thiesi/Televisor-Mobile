@@ -15,8 +15,8 @@ import kotlinx.serialization.Serializable
 /** One channel's day; [day] is the broadcast day as an epoch day. Opens on top of the current tab. */
 @Serializable data class ChannelRoute(val slug: String, val day: Long)
 
-/** A programme's page. Opens on top of the current tab. */
-@Serializable data class ProgrammeRoute(val id: Long)
+/** A programme's page. Opens on top of the current tab; with [play], it plays the Mediathek once loaded. */
+@Serializable data class ProgrammeRoute(val id: Long, val play: Boolean = false)
 
 /** The five main tabs, in the order the navigation shows them. */
 enum class Tab(val route: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {

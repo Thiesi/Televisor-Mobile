@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.shell
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import de.networkxxiii.fernseher.planner.PlannerScreen
 import de.networkxxiii.fernseher.guide.PickActions
@@ -55,7 +56,16 @@ private val RailFrom = 600.dp
 fun FernseherApp(
     navController: NavHostController = rememberNavController(),
     data: DataViewModel = viewModel(),
+    opened: OpenRequest? = null,
+    onOpened: () -> Unit = {},
 ) {
+    // A page asked for from outside (a reminder) opens on top of the current tab.
+    LaunchedEffect(opened) {
+        if (opened != null) {
+            navController.navigate(ProgrammeRoute(opened.programme, opened.play))
+            onOpened()
+        }
+    }
     val status by data.status.collectAsStateWithLifecycle()
     val now by rememberNow(data.clock)
     // Each time the app comes to the front: sync unless the last sync is recent.

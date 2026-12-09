@@ -58,4 +58,21 @@ class RemindersTest {
         s.setReminderMinutes(7)
         assertEquals(0, s.reminderMinutes.value)
     }
+
+    @Test
+    fun aPickExpectedInTheMediathekIsRemindedWhenItsAiringEnds() {
+        val expected = plan.assignments.single { it.reason == "mediathek_expected" }
+        val start = Instant.parse("2026-12-09T17:50:00Z")
+        val airing = Airing(start, start.plusSeconds(3300), "das-erste")
+        val list = Reminders.of(plan, 10, start.minusSeconds(3600), mapOf(expected.event to airing))
+        val r = list.single { it.pick == expected.event }
+        assertEquals(Reminder.Kind.Mediathek, r.kind)
+        assertEquals(airing.end, r.at)
+        // Without its airing (not in the cache) there is no time for it.
+        assertTrue(Reminders.of(plan, 10, start.minusSeconds(3600)).none { it.pick == expected.event })
+        // Shown for a day after it is due, then dropped; a TV reminder only until its airing ends.
+        assertTrue(r.current(r.at.plusSeconds(3600)))
+        assertTrue(!r.current(r.at.plusSeconds(2 * 86_400)))
+        assertEquals(r, Reminder.fromJson(r.toJson().toString()))
+    }
 }

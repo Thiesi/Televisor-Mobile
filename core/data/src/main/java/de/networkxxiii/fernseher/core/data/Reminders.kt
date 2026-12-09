@@ -13,8 +13,9 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 
 /**
- * A reminder for one pick, due [at]: the airing the plan chose for it ([event], which may be a rerun
- * of the picked programme [pick]) on [channel], from [start] to [end].
+ * A reminder for one pick, due [at]. [Kind.Tv]: the airing the plan chose for it ([event], which may
+ * be a rerun of the picked programme [pick]) on [channel], from [start] to [end]. [Kind.Mediathek]:
+ * the pick the plan expects in the Mediathek after its airing ([start] to [end]), due when it ends.
  */
 data class Reminder(
     val pick: Long,
@@ -25,7 +26,16 @@ data class Reminder(
     val start: Instant,
     val end: Instant,
     val at: Instant,
+    val kind: Kind = Kind.Tv,
 ) {
+    enum class Kind(val code: String) { Tv("tv"), Mediathek("mediathek") }
+
+    /** Whether it is still worth showing at [now]: a TV reminder until the airing ends, a Mediathek one for a day. */
+    fun current(now: Instant): Boolean = when (kind) {
+        Kind.Tv -> end.isAfter(now)
+        Kind.Mediathek -> at.plusSeconds(MEDIATHEK_DAYS * 86_400).isAfter(now)
+    }
+
     fun toJson(): JsonObject = buildJsonObject {
         put("pick", pick)
         put("event", event)
@@ -35,15 +45,19 @@ data class Reminder(
         put("start", start.epochSecond)
         put("end", end.epochSecond)
         put("at", at.epochSecond)
+        if (kind != Kind.Tv) put("kind", kind.code)
     }
 
     companion object {
+        private const val MEDIATHEK_DAYS = 1L
+
         private fun fromJson(o: JsonObject): Reminder {
             fun long(k: String) = o.getValue(k).jsonPrimitive.long
             fun text(k: String) = o[k]?.jsonPrimitive?.content.orEmpty()
             return Reminder(
                 long("pick"), long("event"), text("title"), text("subtitle"), text("channel"),
                 Instant.ofEpochSecond(long("start")), Instant.ofEpochSecond(long("end")), Instant.ofEpochSecond(long("at")),
+                Kind.entries.firstOrNull { it.code == text("kind") } ?: Kind.Tv,
             )
         }
 
@@ -59,21 +73,34 @@ data class Reminder(
     }
 }
 
+/** A picked programme's own airing, for Mediathek reminders. */
+data class Airing(val start: Instant, val end: Instant, val channel: String)
+
 object Reminders {
     /**
-     * The reminders for a plan: one per pick the plan puts on TV, [minutes] before its airing, if
-     * that moment is still ahead. Mediathek picks and those that cannot be planned get none.
+     * The reminders for a plan, if their moment is still ahead: one per pick the plan puts on TV,
+     * [minutes] before its airing; and one per pick the plan expects in the Mediathek (not there yet),
+     * when its own airing ([airings]) ends. Picks already in the Mediathek, and those that cannot be
+     * planned, get none.
      */
-    fun of(plan: ApiPlanResult, minutes: Int, now: Instant): List<Reminder> {
+    fun of(plan: ApiPlanResult, minutes: Int, now: Instant, airings: Map<Long, Airing> = emptyMap()): List<Reminder> {
         if (minutes <= 0) return emptyList()
         return plan.assignments.mapNotNull { a ->
             val o = a.option ?: return@mapNotNull null
-            if (o.kind != "live") return@mapNotNull null
-            val start = o.start ?: return@mapNotNull null
-            val end = o.end ?: return@mapNotNull null
-            val at = start.minusSeconds(minutes * 60L)
-            if (!at.isAfter(now)) return@mapNotNull null
-            Reminder(a.event, o.event ?: a.event, a.title, a.subtitle, o.channels.firstOrNull().orEmpty(), start, end, at)
+            val r = when (o.kind) {
+                "live" -> {
+                    val start = o.start ?: return@mapNotNull null
+                    val end = o.end ?: return@mapNotNull null
+                    Reminder(a.event, o.event ?: a.event, a.title, a.subtitle, o.channels.firstOrNull().orEmpty(), start, end, start.minusSeconds(minutes * 60L))
+                }
+                "mediathek" -> {
+                    if (o.certainty >= 1.0) return@mapNotNull null
+                    val airing = airings[a.event] ?: return@mapNotNull null
+                    Reminder(a.event, a.event, a.title, a.subtitle, airing.channel, airing.start, airing.end, airing.end, Reminder.Kind.Mediathek)
+                }
+                else -> return@mapNotNull null
+            }
+            r.takeIf { it.at.isAfter(now) }
         }.sortedBy { it.at }
     }
 }

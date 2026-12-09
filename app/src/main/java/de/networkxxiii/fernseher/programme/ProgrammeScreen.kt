@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.programme
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.toggleableState
 import de.networkxxiii.fernseher.core.data.Pick
 import android.app.Application
@@ -130,9 +131,27 @@ private fun Throwable.toDetailError(): DetailError = when (this) {
 }
 
 /** The programme from the cache at once, then its details (Mediathek, airings, reviews) from the API. */
-class ProgrammeViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle) : AndroidViewModel(app) {
     private val data = FernseherData.get(app)
-    val id = handle.toRoute<ProgrammeRoute>().id
+    private val route = handle.toRoute<ProgrammeRoute>()
+    val id = route.id
+
+    /** Opened to play the Mediathek (from a reminder), and not played yet; survives rotation. */
+    private var autoplay: Boolean
+        get() = route.play && handle.get<Boolean>(AUTOPLAYED) != true
+        set(value) {
+            handle[AUTOPLAYED] = !value
+        }
+
+    /** The Mediathek entry to play now, once: when the page was opened to play and the details are in. */
+    fun takeAutoplay(details: Details): Long? {
+        if (!autoplay) return null
+        val media = (details as? Details.Loaded)?.detail?.media ?: return null
+        autoplay = false
+        // As the page's "Play": an entry with streams, the one matched to this airing first.
+        val playable = media.filter { it.streams.isNotEmpty() }
+        return (playable.firstOrNull { it.kind == "airing" } ?: playable.firstOrNull())?.id
+    }
 
     val cached: StateFlow<Programme?> = flow { emit(data.guide.programme(id)) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -171,6 +190,10 @@ class ProgrammeViewModel(app: Application, handle: SavedStateHandle) : AndroidVi
     fun pick(on: Boolean) = data.planner.setPicked(id, on)
 
     fun important(on: Boolean) = data.planner.setImportant(id, on)
+
+    private companion object {
+        const val AUTOPLAYED = "autoplayed"
+    }
 
     /** The stream to hand to a player: the all-language one where the broadcaster has it. */
     suspend fun stream(mediaId: Long): Result<String> = try {
@@ -221,6 +244,17 @@ fun ProgrammeScreen(
     val scope = rememberCoroutineScope()
     // Per Mediathek entry: fetching, or the last message about it.
     val playing = remember { mutableStateMapOf<Long, Int?>() }
+    val onPlay: (Long) -> Unit = { mediaId ->
+        playing[mediaId] = R.string.programme_play_busy
+        scope.launch {
+            playing[mediaId] = vm.stream(mediaId).fold(
+                onSuccess = { url -> if (play(context, url)) null else R.string.programme_no_player },
+                onFailure = { R.string.programme_play_failed },
+            )
+        }
+    }
+    // Opened from a reminder's "Play in the Mediathek": play as soon as the entries are known.
+    LaunchedEffect(details) { vm.takeAutoplay(details)?.let(onPlay) }
     ProgrammeContent(
         cached = cached,
         details = details,
@@ -237,15 +271,7 @@ fun ProgrammeScreen(
         onImportant = vm::important,
         onPlanner = onPlanner,
         onOpen = { url -> openLink(context, url) },
-        onPlay = { mediaId ->
-            playing[mediaId] = R.string.programme_play_busy
-            scope.launch {
-                playing[mediaId] = vm.stream(mediaId).fold(
-                    onSuccess = { url -> if (play(context, url)) null else R.string.programme_no_player },
-                    onFailure = { R.string.programme_play_failed },
-                )
-            }
-        },
+        onPlay = onPlay,
     )
 }
 

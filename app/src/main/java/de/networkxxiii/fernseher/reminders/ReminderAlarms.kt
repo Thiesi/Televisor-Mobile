@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.edit
 import de.networkxxiii.fernseher.core.data.Reminder
+import java.time.Instant
 
 /**
  * The reminders as alarms. Exact when the system allows it; otherwise in a window that ends at the
@@ -43,6 +44,23 @@ class ReminderAlarms(private val context: Context) {
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at - WINDOW_MS, WINDOW_MS, pending)
     }
 
+    /** "Remind me later": the reminder again [SNOOZE_MS] from [now]. Not one of the set reminders. */
+    fun snooze(r: Reminder, now: Instant) {
+        val at = now.toEpochMilli() + SNOOZE_MS
+        val pending = PendingIntent.getBroadcast(
+            context, 0, intent(context, r, ACTION, scheme = "snooze"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (exactAllowed(context)) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+                return
+            } catch (_: SecurityException) {
+                // Taken away a moment ago: inexact instead.
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+    }
+
     private fun cancel(r: Reminder) {
         pending(r, PendingIntent.FLAG_NO_CREATE)?.let {
             alarms.cancel(it)
@@ -57,16 +75,21 @@ class ReminderAlarms(private val context: Context) {
         private const val FILE = "reminders"
         private const val KEY = "set"
         const val ACTION = "de.networkxxiii.fernseher.action.REMINDER"
+        const val SNOOZE = "de.networkxxiii.fernseher.action.REMINDER_LATER"
+
+        /** How much later "Remind me later" reminds again. */
+        const val SNOOZE_MS = 10 * 60 * 1000L
         const val EXTRA = "reminder"
 
         /** How early a reminder may come without the exact-alarm permission. */
         const val WINDOW_MS = 10 * 60 * 1000L
 
         /** One alarm per pick: the data tells them apart, the extra carries the reminder. */
-        fun intent(context: Context, r: Reminder): Intent = Intent(context, ReminderReceiver::class.java)
-            .setAction(ACTION)
-            .setData(Uri.fromParts("reminder", r.pick.toString(), null))
-            .putExtra(EXTRA, r.toJson().toString())
+        fun intent(context: Context, r: Reminder, action: String = ACTION, scheme: String = "reminder"): Intent =
+            Intent(context, ReminderReceiver::class.java)
+                .setAction(action)
+                .setData(Uri.fromParts(scheme, r.pick.toString(), null))
+                .putExtra(EXTRA, r.toJson().toString())
 
         fun exactAllowed(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||

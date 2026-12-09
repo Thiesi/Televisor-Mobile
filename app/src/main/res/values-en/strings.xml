@@ -180,7 +180,7 @@
     <string name="planner_clear_confirm">Remove</string>
     <string name="planner_clear_cancel">Cancel</string>
     <string name="reminders">Reminders</string>
-    <string name="reminders_note">A notification this long before each picked programme the plan shows on TV:</string>
+    <string name="reminders_note">A notification comes before each picked programme the plan shows on TV, and once one it expects in the Mediathek should be there. How long before the start:</string>
     <string name="reminders_choice">Reminder before the start</string>
     <string name="reminders_off">Off</string>
     <string name="reminders_minutes">%1$s min</string>
@@ -189,6 +189,10 @@
     <string name="reminders_not_exact">For reminders to come on time, Televisor needs the “Alarms &amp; reminders” permission. Without it they come up to ten minutes early.</string>
     <string name="reminders_allow_exact">Allow</string>
     <string name="reminder_channel">Reminders</string>
-    <string name="reminder_channel_note">Before programmes the planner shows on TV.</string>
+    <string name="reminder_channel_note">Before programmes the planner shows on TV, and when they are probably in the Mediathek.</string>
     <string name="reminder_text">%1$s on %2$s</string>
+    <string name="reminder_open">Open</string>
+    <string name="reminder_play">Play in the Mediathek</string>
+    <string name="reminder_later">Remind me later</string>
+    <string name="reminder_mediathek">Probably in the Mediathek now</string>
 </resources>
