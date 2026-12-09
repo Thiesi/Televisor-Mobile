@@ -12,7 +12,6 @@ import de.networkxxiii.fernseher.core.api.StaleException
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -94,12 +93,13 @@ class AccountSync(
     }
 
     /**
-     * Writes a moment after each change of a synced setting, while signed in, from [scope]. On a
-     * background dispatcher: the pause must also pass while the screen is idle.
+     * Writes a moment after each change of a synced setting, while signed in, from [scope]: in the
+     * app the main thread, where the settings are changed, so a change can't slip in between a
+     * check and a write.
      */
     @OptIn(FlowPreview::class)
     fun watch(scope: CoroutineScope) {
-        scope.launch(Dispatchers.Default) {
+        scope.launch {
             combine(account.state, settings.lineupSpec, settings.hiddenGenres, settings.picks, settings.planMode) { state, _, _, _, _ -> state }
                 .debounce(WRITE_AFTER_MS)
                 .collect { state -> if (state is AccountState.SignedIn && dirty()) push() }
@@ -121,20 +121,37 @@ class AccountSync(
 
     /** Reads the account and brings both sides together: takes what changed there, writes what changed here. */
     suspend fun pull() = lock.withLock {
+        val gen = account.generation
         val token = account.token() ?: return@withLock
         guarded {
-            val me = api.me(token)
+            val me = still(gen) { api.me(token) }
             takeLineup(me.lineup)
             takeGenres(me.hiddenGenres)
             takePlan(me.plan)
-            write(token)
+            write(token, gen)
         }
     }
 
     /** Writes what the device changed since the last agreement. */
     suspend fun push() = lock.withLock {
+        val gen = account.generation
         val token = account.token() ?: return@withLock
-        guarded { write(token) }
+        guarded { write(token, gen) }
+    }
+
+    /** Signed out or in again while a request was out: its answer belongs to another session. */
+    private class Superseded : Exception()
+
+    /** [call]'s answer, or its error, only if the session is still the one it was made for. */
+    private suspend fun <T> still(gen: Int, call: suspend () -> T): T {
+        val result = try {
+            call()
+        } catch (e: ApiException) {
+            if (account.generation != gen) throw Superseded()
+            throw e
+        }
+        if (account.generation != gen) throw Superseded()
+        return result
     }
 
     /** Network and server trouble leave the difference for next time; a refused token signs out. */
@@ -149,36 +166,38 @@ class AccountSync(
             // Offline: next time.
         } catch (_: SerializationException) {
             // A malformed answer: next time.
+        } catch (_: Superseded) {
+            // Dropped: nothing of it touches the new session.
         }
     }
 
-    private suspend fun write(token: String) {
+    private suspend fun write(token: String, gen: Int) {
         // Each setting on its own: a write that comes back "stale" takes the server's value in and tries once more.
-        for (i in 1..MAX_TRIES) if (!lineupDirty(base) || writeLineup(token)) break
-        for (i in 1..MAX_TRIES) if (!genresDirty(base) || writeGenres(token)) break
-        for (i in 1..MAX_TRIES) if (!planDirty(base) || writePlan(token)) break
+        for (i in 1..MAX_TRIES) if (!lineupDirty(base) || writeLineup(token, gen)) break
+        for (i in 1..MAX_TRIES) if (!genresDirty(base) || writeGenres(token, gen)) break
+        for (i in 1..MAX_TRIES) if (!planDirty(base) || writePlan(token, gen)) break
     }
 
     /** True when done (written, or given up); false to try again after a stale write. */
-    private suspend fun writeLineup(token: String): Boolean {
+    private suspend fun writeLineup(token: String, gen: Int): Boolean {
         val sent = localLineup()
         return attempt({ takeLineup(ApiJson.decodeFromString(ApiMeLineup.serializer(), it)) }, { settings.setLineup(base.lineup) }) {
-            val r = api.putLineup(token, base.lineupEtag, sent)
+            val r = still(gen) { api.putLineup(token, base.lineupEtag, sent) }
             if (localLineup() == sent) settings.setLineup(r.spec.orEmpty())
             base = base.copy(lineup = r.spec.orEmpty(), lineupEtag = r.etag)
         }
     }
 
-    private suspend fun writeGenres(token: String): Boolean {
+    private suspend fun writeGenres(token: String, gen: Int): Boolean {
         val sent = localGenres()
         return attempt({ takeGenres(ApiJson.decodeFromString(ApiMeGenres.serializer(), it)) }, { settings.setHiddenGenres(codes(base.genres)) }) {
-            val r = api.putHiddenGenres(token, base.genresEtag, sent)
+            val r = still(gen) { api.putHiddenGenres(token, base.genresEtag, sent) }
             if (localGenres() == sent) settings.setHiddenGenres(codes(r.genres))
             base = base.copy(genres = canonGenres(r.genres), genresEtag = r.etag)
         }
     }
 
-    private suspend fun writePlan(token: String): Boolean {
+    private suspend fun writePlan(token: String, gen: Int): Boolean {
         val picks = localPicks()
         val mode = localMode()
         val reset = {
@@ -186,7 +205,7 @@ class AccountSync(
             settings.setPlanMode(PlanMode.of(base.mode))
         }
         return attempt({ takePlan(ApiJson.decodeFromString(ApiMePlan.serializer(), it)) }, reset) {
-            val r = api.putPlan(token, base.planEtag, picks, mode)
+            val r = still(gen) { api.putPlan(token, base.planEtag, picks, mode) }
             if (localPicks() == picks) settings.setPicks(Selection.decode(r.picks))
             base = base.copy(picks = canonPicks(r.picks), mode = r.mode ?: mode, planEtag = r.etag)
         }

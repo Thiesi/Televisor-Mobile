@@ -9,7 +9,12 @@ import de.networkxxiii.fernseher.core.api.ApiMe
 import de.networkxxiii.fernseher.core.api.ApiTokenRequest
 import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.io.IOException
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -70,28 +75,50 @@ interface TokenVault {
 
     /** AES-GCM with a key that never leaves the Android Keystore; the ciphertext in [prefs]. */
     class Keystore(private val prefs: SharedPreferences) : TokenVault {
+        /** Decrypted once per process: the Keystore is slow and is asked from the main thread. */
+        @Volatile private var cached: String? = null
+
         override fun load(): String? {
+            cached?.let { return it }
             val stored = prefs.getString(KEY, null) ?: return null
             return try {
                 val bytes = Base64.getDecoder().decode(stored)
                 val cipher = Cipher.getInstance(AES_GCM)
                 cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_BYTES))
-                String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8)
-            } catch (_: Exception) {
-                // The key is gone (restored to a new device, reset Keystore): signed out.
-                clear()
+                String(cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES), Charsets.UTF_8).also { cached = it }
+            } catch (_: AEADBadTagException) {
+                lost()
+            } catch (_: UnrecoverableKeyException) {
+                lost()
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                lost()
+            } catch (_: IllegalArgumentException) {
+                lost()
+            } catch (_: GeneralSecurityException) {
+                // The Keystore failed this time: signed out for now, the token stays for the next try.
+                null
+            } catch (_: ProviderException) {
                 null
             }
         }
 
+        /** The token can't be read any more (key gone after a restore or a Keystore reset): signed out. */
+        private fun lost(): String? {
+            clear()
+            return null
+        }
+
+        /** Throws [GeneralSecurityException] or [ProviderException] when the Keystore fails. */
         override fun save(token: String) {
             val cipher = Cipher.getInstance(AES_GCM)
             cipher.init(Cipher.ENCRYPT_MODE, key())
             val sealed = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
             prefs.change { putString(KEY, Base64.getEncoder().encodeToString(sealed)) }
+            cached = token
         }
 
         override fun clear() {
+            cached = null
             prefs.change { remove(KEY) }
         }
 
@@ -171,6 +198,10 @@ class Account(
     internal var agreed: (ApiMe) -> Unit = {}
     internal var forgotten: () -> Unit = {}
 
+    /** Counts sign-ins and sign-outs: an answer the sync asked for under another count is stale. */
+    @Volatile var generation = 0
+        private set
+
     /** The app's token while signed in. */
     fun token(): String? = vault.load()
 
@@ -195,6 +226,13 @@ class Account(
      * that come back replace the device's. Null when it worked.
      */
     suspend fun complete(code: String?, state: String?, error: String?, device: String, language: String): SignInProblem? {
+        val started = pending
+        if (started == null || started.state != state) {
+            // Not the sign-in this app started (another app's intent, or one already finished): it
+            // doesn't disturb one that is under way, and is only mentioned when nothing else is going on.
+            if (started == null && !finishing.value && current.value == AccountState.SignedOut) lastProblem.value = SignInProblem.Expired
+            return SignInProblem.Expired
+        }
         finishing.value = true
         try {
             return finish(code, state, error, device, language).also { lastProblem.value = it }
@@ -204,18 +242,25 @@ class Account(
     }
 
     private suspend fun finish(code: String?, state: String?, error: String?, device: String, language: String): SignInProblem? {
-        val started = pending?.takeIf { it.state == state && clock.millis() - it.at < PENDING_MS }
-        if (started == null) return SignInProblem.Expired
+        val started = pending?.takeIf { it.state == state } ?: return SignInProblem.Expired
         pending = null
+        if (clock.millis() - started.at >= PENDING_MS) return SignInProblem.Expired
         if (error != null || code.isNullOrEmpty()) return if (error == "access_denied") SignInProblem.Cancelled else SignInProblem.Server
         return try {
             val result = api.token(ApiTokenRequest(code, started.verifier, started.nonce, device.take(60), deviceSettings()), language)
+            try {
+                vault.save(result.token)
+            } catch (e: GeneralSecurityException) {
+                return dropped(result.token)
+            } catch (e: ProviderException) {
+                return dropped(result.token)
+            }
+            generation++
             val user = result.me.user.takeIf { it.name.isNotEmpty() || it.email.isNotEmpty() } ?: result.user
             prefs?.change { putString(NAME, user.name).putString(EMAIL, user.email) }
-            // The sync's agreement and the account's settings first, then the token that lets the sync run.
+            // All on the main thread, without a pause: no sync runs between the token and the agreement.
             agreed(result.me)
             apply(result.me)
-            vault.save(result.token)
             current.value = AccountState.SignedIn(user.name, user.email)
             null
         } catch (e: CancellationException) {
@@ -252,8 +297,21 @@ class Account(
         }
     }
 
+    /** The token couldn't be kept on the device: given back to the server, and the sign-in failed. */
+    private suspend fun dropped(token: String): SignInProblem {
+        try {
+            api.revoke(token)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            // It expires unused, or is signed out on the account page.
+        }
+        return SignInProblem.Server
+    }
+
     /** The server no longer knows the token (revoked on the account page, expired): signed out here too. */
     fun forget() {
+        generation++
         forgotten()
         vault.clear()
         prefs?.change { remove(NAME).remove(EMAIL) }

@@ -43,6 +43,7 @@ class AccountSyncTest {
         var genresEtag = "\"g0\""
         var planEtag = "\"p0\""
         var down = false
+        var whileAnswering: () -> Unit = {}
         var refuseToken = false
 
         fun next(prefix: String) = "\"$prefix${++version}\""
@@ -93,6 +94,7 @@ class AccountSyncTest {
         val path = request.url.encodedPath.removePrefix("/api/v1/")
         val ifMatch = request.headers["If-Match"]
         calls += "${request.method} $path${ifMatch?.let { " $it" }.orEmpty()}"
+        remote.whileAnswering()
         if (remote.down) return error(503, "unavailable")
         if (remote.refuseToken || request.headers["Authorization"] != "Bearer tok") return error(401, "token")
         val body = request.body?.utf8()?.let { Json.parseToJsonElement(it).jsonObject }
@@ -233,6 +235,17 @@ class AccountSyncTest {
         settings.setPicks(emptyList())
         sync.push()
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun anAnswerForASessionThatEndedIsDropped() = runTest {
+        agreed(picks = "3")
+        remote.websiteSetsPicks("3.8")
+        // Signed out while the read is on its way.
+        remote.whileAnswering = { account.forget() }
+        sync.pull()
+        assertEquals(listOf(Pick(3)), settings.picks.value)
+        assertEquals(SyncBase(), sync.base)
     }
 
     @Test

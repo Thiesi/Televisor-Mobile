@@ -29,7 +29,13 @@ class AccountTest {
     private var answer: MockResponse = MockResponse.Builder().code(200).body(TOKEN).build()
     private val settings = Settings()
     private val vault = TokenVault.Memory()
-    private var clock = Clock.fixed(Instant.parse("2026-12-09T20:00:00Z"), ZoneOffset.UTC)
+    /** A clock the tests can move on. */
+    private val clock = object : Clock() {
+        var now: Instant = Instant.parse("2026-12-09T20:00:00Z")
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: java.time.ZoneId?) = this
+        override fun instant() = now
+    }
     private lateinit var account: Account
 
     @Before
@@ -107,8 +113,41 @@ class AccountTest {
     @Test
     fun aSignInLeftTooLongStartsAgain() = runTest {
         val asked = started()
-        account = Account(FernseherApi(OkHttpClient(), server.url("/api/v1/")), settings, vault, null, Clock.offset(clock, java.time.Duration.ofMinutes(16)))
+        clock.now = clock.now.plusSeconds(16 * 60)
         assertEquals(SignInProblem.Expired, account.complete("c", asked["state"], null, "d", "de"))
+        assertTrue(requests.isEmpty())
+        assertEquals(SignInProblem.Expired, account.problem.value)
+    }
+
+    @Test
+    fun aStrayCallbackLeavesTheShownStateAlone() = runTest {
+        val asked = started()
+        // Someone else's state while a sign-in is under way: no notice.
+        account.complete("c", "forged", null, "d", "de")
+        assertNull(account.problem.value)
+        assertNull(account.complete("c", asked["state"], null, "d", "de"))
+        // The same answer delivered again after it worked: still no notice.
+        account.complete("c", asked["state"], null, "d", "de")
+        assertNull(account.problem.value)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun aTokenTheDeviceCantKeepIsGivenBack() = runTest {
+        val broken = object : TokenVault {
+            override fun load(): String? = null
+            override fun save(token: String) = throw java.security.ProviderException("keystore")
+            override fun clear() {}
+        }
+        account = Account(FernseherApi(OkHttpClient(), server.url("/api/v1/")), settings, broken, null, clock)
+        settings.setPicks(listOf(Pick(9)))
+        val asked = started()
+        assertEquals(SignInProblem.Server, account.complete("c", asked["state"], null, "d", "de"))
+        assertEquals(AccountState.SignedOut, account.state.value)
+        // The device's settings are untouched, and the server was asked to forget the token.
+        assertEquals(listOf(Pick(9)), settings.picks.value)
+        assertEquals("DELETE", requests.last().first.method)
+        assertEquals("Bearer tok-123", requests.last().first.headers["Authorization"])
     }
 
     @Test
