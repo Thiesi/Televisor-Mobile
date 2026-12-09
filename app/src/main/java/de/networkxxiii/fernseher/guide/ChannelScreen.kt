@@ -44,6 +44,7 @@ import de.networkxxiii.fernseher.R
 import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.Channel
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.DayLoad
 import de.networkxxiii.fernseher.core.data.DayItem
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Filters
@@ -74,6 +75,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -159,16 +161,25 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
 
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
-    /** Null until the cache has been read. */
-    val view: StateFlow<ChannelDayView?> = day
-        .flatMapLatest { d -> data.guide.programmes(BroadcastDay.start(d), BroadcastDay.end(d)) }
-        .let { programmes ->
-            combine(programmes, slug, day, filter, hidden) { list, s, d, f, h ->
-                // The end of the data: the website takes the last programme it holds.
-                channelDay(list, s, d, list.maxOfOrNull { it.end }, f, h)
-            }
-        }
+    private val attempt = MutableStateFlow(0)
+
+    /** The day's programmes: from the cache, or for an archive day loading or failed. Null at first. */
+    val load: StateFlow<DayLoad?> = combine(day, attempt, ::Pair)
+        .flatMapLatest { (d, _) -> data.guide.day(d) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null until the day's programmes are there. */
+    val view: StateFlow<ChannelDayView?> = combine(load, slug, day, filter, hidden) { l, s, d, f, h ->
+        (l as? DayLoad.Ready)?.programmes?.let { list ->
+            // The end of the data: the website takes the last programme it holds.
+            channelDay(list, s, d, list.maxOfOrNull { it.end }, f, h)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Tries a failed archive day again. */
+    fun retry() {
+        attempt.value++
+    }
 
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
@@ -203,13 +214,14 @@ fun ChannelScreen(
     val channel by vm.channel.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
+    val load by vm.load.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     ChannelContent(
         slug, day, channel, view, filter, genres, status, now,
         onBack = onBack, onDay = vm::show, onVariant = vm::showVariant, onFilter = vm::filter, onProgramme = onProgramme,
-        hidden = hidden, onSettings = onSettings,
+        hidden = hidden, onSettings = onSettings, load = load, onRetry = vm::retry,
     )
 }
 
@@ -231,6 +243,8 @@ fun ChannelContent(
     onProgramme: (Long) -> Unit = {},
     hidden: Set<String> = emptySet(),
     onSettings: () -> Unit = {},
+    load: DayLoad? = null,
+    onRetry: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -301,7 +315,7 @@ fun ChannelContent(
                     listOf(
                         Segment(
                             "◂ " + Formats.day(before, lang, today), { onDay(before) },
-                            enabled = days.isNotEmpty() && before >= days.first(),
+                            enabled = firstDay(status)?.let { before >= it } == true,
                             description = stringResource(R.string.guide_day_before) + ", " + Formats.day(before, lang, today),
                             tag = ChannelTags.DAY_BEFORE,
                         ),
@@ -331,7 +345,7 @@ fun ChannelContent(
             }
         }
         when {
-            view == null -> Unit
+            view == null -> item(key = "archive") { ArchiveDayState(load, onRetry) }
             view.matching > 0 -> items(
                 view.items,
                 key = { item ->

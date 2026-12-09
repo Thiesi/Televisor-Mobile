@@ -73,6 +73,7 @@ class SettingsScreenTest {
         compose.onNode(hasText("4 Sendungen ausgeblendeter Genres (Nachrichten) sind ausgelassen.")).assertExists()
         compose.onAllNodes(hasTestTag(SearchTags.FILTER.choose("news"))).assertCountEquals(0)
         // "Change" leads back to the settings, where the genre can be shown again.
+        compose.onNodeWithTag(SearchTags.SCREEN).performScrollToNode(hasTestTag(SearchTags.HIDDEN))
         compose.onNode(hasText("Ändern", ignoreCase = true)).performClick()
         scrollTo(SettingsTags.SHOW_ALL_GENRES)
         compose.onNodeWithTag(SettingsTags.SHOW_ALL_GENRES).performClick()

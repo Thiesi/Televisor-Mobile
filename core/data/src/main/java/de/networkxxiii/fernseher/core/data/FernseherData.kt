@@ -32,7 +32,9 @@ class FernseherData(
 ) {
     val syncer = Syncer(api, database, clock)
 
-    val guide = GuideRepository(database, syncer)
+    val archive = Archive(api)
+
+    val guide = GuideRepository(database, syncer, archive)
 
     /** The shown channels in the person's order, with their variants (the default line-up until changed). */
     val lineup: Flow<List<LineupEntry>> = combine(guide.channels, settings.lineupSpec, Lineup::personal)

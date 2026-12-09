@@ -64,4 +64,22 @@ class SearchTest {
         assertEquals(5, r.matching)
         assertTrue(r.more)
     }
+
+    @Test
+    fun theArchiveKeepsTheServersOrderAndAppliesTheRest() {
+        val hits = ArchiveHits(
+            listOf(
+                p(9, "zdf", "11:00", "11:30", genre = "news"),
+                p(8, "arte", "10:30", "11:00"), // not in the line-up
+                p(7, "ndr-sh", "10:00", "10:30", genre = "docu"), // a variant of a line-up channel
+                p(6, "das-erste", "09:00", "10:00", genre = "sports"),
+                p(5, "das-erste", "08:00", "09:00"),
+            ),
+            more = true,
+        )
+        val r = Search.archive(hits, lineup, leftOut = setOf("docu"), hidden = setOf("sports"))
+        assertEquals(listOf(9L, 5L), ids(r))
+        assertEquals(1, r.hidden)
+        assertTrue(r.more)
+    }
 }

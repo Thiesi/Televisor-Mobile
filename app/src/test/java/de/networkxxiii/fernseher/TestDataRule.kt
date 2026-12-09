@@ -11,6 +11,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.rules.ExternalResource
@@ -18,9 +19,13 @@ import org.junit.rules.ExternalResource
 /**
  * The app's data objects for JVM tests: an in-memory cache that answers on the calling thread (so
  * Compose tests see its data without waiting), a clock fixed at [NOW], and an API address that refuses
- * connections, so no test ever reaches the real server. Order it before the Compose rule.
+ * connections (or a fake server's), so no test ever reaches the real server. Order it before the Compose rule.
  */
-class TestDataRule(private val seed: suspend CacheDao.() -> Unit = FRESH) : ExternalResource() {
+class TestDataRule(
+    private val seed: suspend CacheDao.() -> Unit = FRESH,
+    /** The API's address; by default one that refuses connections. */
+    private val apiUrl: () -> HttpUrl = { "http://127.0.0.1:9/api/v1/".toHttpUrl() },
+) : ExternalResource() {
     lateinit var db: CacheDatabase
         private set
 
@@ -34,7 +39,7 @@ class TestDataRule(private val seed: suspend CacheDao.() -> Unit = FRESH) : Exte
         FernseherData.install(
             FernseherData(
                 db,
-                FernseherApi(OkHttpClient(), "http://127.0.0.1:9/api/v1/".toHttpUrl()),
+                FernseherApi(OkHttpClient(), apiUrl()),
                 Clock.fixed(NOW, ZoneOffset.UTC),
             ),
         )

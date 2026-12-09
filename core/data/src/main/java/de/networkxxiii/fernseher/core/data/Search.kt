@@ -14,8 +14,10 @@ data class SearchResult(
     val matching: Int,
     /** Programmes left out because their genre is hidden (a setting). */
     val hidden: Int,
+    /** The server sent only part of what it found (archive search). */
+    val capped: Boolean = false,
 ) {
-    val more: Boolean get() = matching > programmes.size
+    val more: Boolean get() = capped || matching > programmes.size
 }
 
 /**
@@ -63,5 +65,25 @@ object Search {
             if (matching++ < cap) out += p
         }
         return SearchResult(out, matching, gone)
+    }
+
+    /**
+     * The website's archive search (`span=past`) over what the API found (text and chosen genres are
+     * applied there, newest first): only the line-up's channels, every variant included; left-out and
+     * hidden genres applied here. The API has no parameter for those, so when it sends only its newest
+     * [CAP] the list can be shorter than the website's.
+     */
+    fun archive(
+        hits: ArchiveHits,
+        lineup: List<LineupEntry>,
+        leftOut: Set<String> = emptySet(),
+        hidden: Set<String> = emptySet(),
+        cap: Int = CAP,
+    ): SearchResult {
+        val slugs = lineup.flatMap { e -> e.variants.map { it.slug } }.toSet()
+        val ofLineup = hits.programmes.filter { it.channel in slugs }
+        val gone = ofLineup.count { Filters.hidden(it, hidden) }
+        val passing = ofLineup.filter { !Filters.hidden(it, hidden) && Filters.passes(it, emptySet(), leftOut - hidden) }
+        return SearchResult(passing.take(cap), passing.size, gone, capped = hits.more)
     }
 }

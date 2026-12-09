@@ -35,6 +35,7 @@ class SyncerTest {
     private lateinit var db: CacheDatabase
     private lateinit var syncer: Syncer
     private lateinit var repo: GuideRepository
+    private lateinit var archive: Archive
 
     @Before
     fun setUp() {
@@ -47,7 +48,8 @@ class SyncerTest {
             Clock.fixed(now, ZoneOffset.UTC),
             spacing = Duration.ZERO,
         )
-        repo = GuideRepository(db, syncer)
+        archive = Archive(FernseherApi(OkHttpClient(), server.url("/api/v1/")))
+        repo = GuideRepository(db, syncer, archive)
     }
 
     @After
@@ -116,6 +118,31 @@ class SyncerTest {
         val status = repo.status.first()
         assertEquals(SyncError.Offline, status.lastError)
         assertEquals("the last complete sync is kept", now, status.lastSync)
+    }
+
+    @Test
+    fun aDayBeforeTheSyncedOnesComesFromTheArchiveAndIsNotStored() = runTest {
+        syncer.sync()
+        val before = fake.paths.size
+
+        val load = repo.day(day("2026-12-05")).first { it !is DayLoad.Loading }
+
+        assertEquals(listOf(42L, 51L, 53L, 52L), (load as DayLoad.Ready).programmes.map { it.id })
+        assertEquals(listOf("/api/v1/days/2026-12-05"), fake.paths.drop(before))
+        assertEquals("not stored in the cache", 10, allProgrammes().size)
+        // Kept in memory: asking again costs no request.
+        repo.day(day("2026-12-05")).first { it !is DayLoad.Loading }
+        assertEquals(before + 1, fake.paths.size)
+        // A synced day still comes from the cache.
+        assertTrue(repo.day(day("2026-12-09")).first() is DayLoad.Ready)
+        assertEquals(before + 1, fake.paths.size)
+    }
+
+    @Test
+    fun anArchiveDayWithoutNetworkSaysSo() = runTest {
+        syncer.sync()
+        server.close()
+        assertEquals(DayLoad.Failed(SyncError.Offline), repo.day(day("2026-12-04")).first { it !is DayLoad.Loading })
     }
 
     @Test

@@ -133,4 +133,19 @@
     <string name="settings_down">%1$s nach unten</string>
     <string name="settings_variant">Regionalprogramm von %1$s</string>
     <string name="settings_variant_chosen">gewählt</string>
+    <string name="archive_loading">Der Tag kommt aus dem Archiv …</string>
+    <string name="archive_offline">Ältere Tage liegen nicht auf dem Gerät; ohne Verbindung lässt sich dieser Tag nicht laden.</string>
+    <string name="archive_busy">Fernseher hat gerade zu viele Anfragen. Bitte gleich noch einmal versuchen.</string>
+    <string name="archive_failed">Dieser Tag ließ sich gerade nicht laden.</string>
+    <string name="search_all">Alles</string>
+    <string name="search_past">Archiv</string>
+    <string name="search_since">seit %1$s</string>
+    <string name="search_archive_note">Das Archiv reicht zurück bis %1$s – durchsuche es nach Titel oder Episodentitel; Genres grenzen das Ergebnis ein.</string>
+    <string name="search_archive_loading">Suche im Archiv …</string>
+    <string name="search_archive_offline">Das Archiv liegt nicht auf dem Gerät; ohne Verbindung lässt es sich nicht durchsuchen.</string>
+    <string name="search_archive_failed">Die Suche im Archiv ging gerade nicht.</string>
+    <plurals name="search_more_past">
+        <item quantity="one">nur die neuesten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
+        <item quantity="other">nur die neuesten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
+    </plurals>
 </resources>

@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.networkxxiii.fernseher.R
 import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.DayLoad
 import de.networkxxiii.fernseher.core.data.Filters
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Genre
@@ -83,6 +84,7 @@ fun GuideScreen(
     val view by vm.view.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
+    val load by vm.load.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
@@ -92,6 +94,8 @@ fun GuideScreen(
         channels = channels,
         genres = remember(genres) { genres.associateBy { it.code } },
         hidden = hidden,
+        load = load,
+        onRetry = vm::retry,
         status = status,
         now = now,
         onRefresh = onRefresh,
@@ -111,6 +115,8 @@ fun GuideContent(
     channels: List<ChannelDay>?,
     genres: Map<String, Genre>,
     hidden: Set<String> = emptySet(),
+    load: DayLoad? = null,
+    onRetry: () -> Unit = {},
     status: DataStatus?,
     now: Instant,
     onRefresh: () -> Unit,
@@ -161,7 +167,7 @@ fun GuideContent(
                     listOf(
                         Segment(
                             "◂", { onDay(day.minusDays(1)) },
-                            enabled = days.isNotEmpty() && day > days.first(),
+                            enabled = firstDay(status)?.let { day > it } == true,
                             description = stringResource(R.string.guide_day_before),
                             tag = GuideTags.DAY_BEFORE,
                         ),
@@ -217,7 +223,7 @@ fun GuideContent(
             },
         ) {
             when {
-                channels == null -> Unit // the cache is being read
+                channels == null -> ArchiveDayState(load, onRetry) // the cache is being read, or an archive day
                 channels.all { it.programmes.isEmpty() } -> Column(
                     Modifier
                         .fillMaxSize()

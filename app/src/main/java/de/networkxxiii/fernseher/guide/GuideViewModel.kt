@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import de.networkxxiii.fernseher.core.data.BroadcastDay
+import de.networkxxiii.fernseher.core.data.DayLoad
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Genre
 import de.networkxxiii.fernseher.core.data.LineupEntry
@@ -51,16 +52,25 @@ class GuideViewModel(app: Application, private val handle: SavedStateHandle) : A
     /** Genres the person hid: left out of the list, a gap in the grid. */
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
-    /** Null until the cache has been read. */
-    val channels: StateFlow<List<ChannelDay>?> = day
-        .flatMapLatest { d ->
-            val programmes = data.guide.programmes(BroadcastDay.start(d), BroadcastDay.end(d))
-            combine(lineup, programmes) { entries, list ->
-                val byChannel = list.groupBy { it.channel }
-                entries.map { ChannelDay(it, byChannel[it.slug].orEmpty().sortedBy(Programme::start)) }
-            }
-        }
+    private val attempt = MutableStateFlow(0)
+
+    /** The day's programmes: from the cache, or for an archive day loading or failed. Null at first. */
+    val load: StateFlow<DayLoad?> = combine(day, attempt, ::Pair)
+        .flatMapLatest { (d, _) -> data.guide.day(d) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Null until the day's programmes are there. */
+    val channels: StateFlow<List<ChannelDay>?> = combine(lineup, load) { entries, l ->
+        (l as? DayLoad.Ready)?.programmes?.let { list ->
+            val byChannel = list.groupBy { it.channel }
+            entries.map { ChannelDay(it, byChannel[it.slug].orEmpty().sortedBy(Programme::start)) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Tries a failed archive day again. */
+    fun retry() {
+        attempt.value++
+    }
 
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 

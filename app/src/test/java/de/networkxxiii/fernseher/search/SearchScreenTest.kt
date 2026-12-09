@@ -51,6 +51,12 @@ class SearchScreenTest {
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** A tap on a node below the fold would be lost: scroll to it first. */
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(SearchTags.SCREEN).performScrollToNode(hasTestTag(tag))
+        compose.onNodeWithTag(tag).performClick()
+    }
+
     private fun waitFor(matcher: SemanticsMatcher) =
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
@@ -64,11 +70,11 @@ class SearchScreenTest {
         count("2 Sendungen")
         compose.onNodeWithTag(SearchTags.FILTER.text).performTextClearance()
         count("11 Sendungen")
-        compose.onNodeWithTag(SearchTags.FILTER.choose("docu")).performClick()
+        tap(SearchTags.FILTER.choose("docu"))
         count("2 Sendungen")
-        compose.onNodeWithTag(SearchTags.FILTER.choose("docu")).performClick()
-        compose.onNodeWithTag(SearchTags.FILTER.leaveOut).performClick()
-        compose.onNodeWithTag(SearchTags.FILTER.leaveOut("news")).performClick()
+        tap(SearchTags.FILTER.choose("docu"))
+        tap(SearchTags.FILTER.leaveOut)
+        tap(SearchTags.FILTER.leaveOut("news"))
         // Four news programmes are left out; the one without a genre stays.
         count("7 Sendungen")
     }

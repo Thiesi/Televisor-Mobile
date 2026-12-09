@@ -124,4 +124,19 @@
     <string name="settings_down">Move %1$s down</string>
     <string name="settings_variant">Regional programme of %1$s</string>
     <string name="settings_variant_chosen">chosen</string>
+    <string name="archive_loading">Fetching the day from the archive …</string>
+    <string name="archive_offline">Older days are not kept on the device; without a connection this day can’t be loaded.</string>
+    <string name="archive_busy">Fernseher has too many requests just now. Please try again in a moment.</string>
+    <string name="archive_failed">This day couldn’t be loaded just now.</string>
+    <string name="search_all">Everything</string>
+    <string name="search_past">Archive</string>
+    <string name="search_since">since %1$s</string>
+    <string name="search_archive_note">The archive goes back to %1$s – search it by title or episode title; genres narrow the result.</string>
+    <string name="search_archive_loading">Searching the archive …</string>
+    <string name="search_archive_offline">The archive is not kept on the device; without a connection it can’t be searched.</string>
+    <string name="search_archive_failed">The archive search didn’t work just now.</string>
+    <plurals name="search_more_past">
+        <item quantity="one">only the newest %1$d are shown; narrow it down with the filters</item>
+        <item quantity="other">only the newest %1$d are shown; narrow it down with the filters</item>
+    </plurals>
 </resources>
