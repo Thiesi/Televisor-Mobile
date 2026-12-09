@@ -202,6 +202,7 @@
     <string name="reminder_channel">Erinnerungen</string>
     <string name="reminder_channel_note">Vor Sendungen, die der Planer im Fernsehen zeigt, und wenn sie wohl in der Mediathek sind.</string>
     <string name="reminder_text">%1$s auf %2$s</string>
+    <string name="programme_autoplay_missing">Noch nicht in der Mediathek abspielbar.</string>
     <string name="reminder_open">Öffnen</string>
     <string name="reminder_play">In der Mediathek abspielen</string>
     <string name="reminder_later">Später erinnern</string>

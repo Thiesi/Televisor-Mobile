@@ -23,14 +23,16 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        // Only on a fresh start: after a configuration change the page is already open.
-        if (savedInstanceState == null) opened.value = OpenRequest.from(intent)
+        // Only on a fresh start: after a configuration change the page is already open, and a start
+        // from Recents brings back the intent that started the task (a reminder once handled).
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) opened.value = OpenRequest.from(this, intent)
         setContent { FernseherTheme { FernseherApp(opened = opened.value, onOpened = { opened.value = null }) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        OpenRequest.from(intent)?.let { opened.value = it }
+        OpenRequest.from(this, intent)?.let { opened.value = it }
     }
 }

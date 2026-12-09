@@ -149,6 +149,7 @@ class SharedPlanViewModel(app: Application, handle: SavedStateHandle) : AndroidV
 fun SharedPlanScreen(
     now: Instant,
     onProgramme: (Long) -> Unit,
+    onGuide: () -> Unit,
     onOwn: () -> Unit,
     vm: SharedPlanViewModel = viewModel(),
 ) {
@@ -162,7 +163,7 @@ fun SharedPlanScreen(
     PlannerContent(
         vm.picks, mode, state, names, now,
         onMode = vm::setMode, onRetry = vm::retry,
-        onProgramme = onProgramme, onGuide = onOwn, onShare = { share(context, it) },
+        onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
         shared = SharedView(own.size, vm::use),
     )
 }
@@ -370,7 +371,8 @@ private fun Plan(
 private fun SharedNotice(count: Int, shared: SharedView, modifier: Modifier) {
     Column(modifier.testTag(PlannerTags.SHARED), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Notice(stringResource(R.string.planner_shared, count.toString(), shared.ownCount.toString()), Modifier.fillMaxWidth())
-        StationButton(stringResource(R.string.planner_shared_use), shared.onUse, Modifier.testTag(PlannerTags.SHARED_USE))
+        // Nothing to take over from an empty selection (it would only clear the own picks).
+        if (count > 0) StationButton(stringResource(R.string.planner_shared_use), shared.onUse, Modifier.testTag(PlannerTags.SHARED_USE))
     }
 }
 

@@ -22,12 +22,52 @@ class ReminderAlarms(private val context: Context) {
     /** The reminders set now. */
     fun scheduled(): List<Reminder> = Reminder.listFromJson(prefs.getString(KEY, null))
 
-    /** Sets [list] and cancels every set reminder not in it. */
-    fun replace(list: List<Reminder>) {
-        val keep = list.map { it.pick }.toSet()
+    /**
+     * Sets [list], leaving out reminders already shown (a window alarm comes up to ten minutes early,
+     * and is still ahead when the reminders are set again), and cancels every set reminder not in it.
+     */
+    fun replace(list: List<Reminder>, now: Instant = Instant.now()) {
+        val shown = shown(now)
+        val due = list.filter { key(it) !in shown }
+        val keep = due.map { it.pick }.toSet()
         scheduled().filter { it.pick !in keep }.forEach(::cancel)
-        list.forEach(::set)
-        prefs.edit { putString(KEY, Reminder.listToJson(list)) }
+        due.forEach(::set)
+        prefs.edit { putString(KEY, Reminder.listToJson(due)) }
+    }
+
+    /** Notes that [r] came, so setting the reminders again doesn't bring it twice. */
+    fun shown(r: Reminder, now: Instant = Instant.now()) {
+        val keys = shown(now) + key(r)
+        prefs.edit { putStringSet(SHOWN, keys) }
+    }
+
+    /** The reminders that came, as "pick@at"; those more than a day past are forgotten. */
+    private fun shown(now: Instant): Set<String> {
+        val horizon = now.minusSeconds(86_400).epochSecond
+        return prefs.getStringSet(SHOWN, emptySet()).orEmpty().filterTo(HashSet()) { k ->
+            (k.substringAfter('@').toLongOrNull() ?: 0) > horizon
+        }
+    }
+
+    private fun key(r: Reminder) = "${r.pick}@${r.at.epochSecond}"
+
+    /** The "Remind me later" reminders waiting, each with its new time as [Reminder.at]. */
+    fun snoozed(): List<Reminder> = Reminder.listFromJson(prefs.getString(SNOOZED, null))
+
+    /**
+     * Keeps the waiting "Remind me later" reminders that [keep] still wants (the pick is still
+     * picked, reminders are on) and sets them again (after a restart they are gone); cancels the rest.
+     */
+    fun keepSnoozed(now: Instant = Instant.now(), keep: (Reminder) -> Boolean) {
+        val (kept, dropped) = snoozed().partition { keep(it) && it.at.isAfter(now) }
+        dropped.forEach { snoozePending(it, PendingIntent.FLAG_NO_CREATE)?.let { p -> alarms.cancel(p); p.cancel() } }
+        kept.forEach { arm(it.at.toEpochMilli(), snoozePending(it, PendingIntent.FLAG_UPDATE_CURRENT) ?: return@forEach) }
+        prefs.edit { putString(SNOOZED, Reminder.listToJson(kept)) }
+    }
+
+    /** A "Remind me later" reminder came. */
+    fun snoozeCame(pick: Long) {
+        prefs.edit { putString(SNOOZED, Reminder.listToJson(snoozed().filter { it.pick != pick })) }
     }
 
     private fun set(r: Reminder) {
@@ -44,12 +84,17 @@ class ReminderAlarms(private val context: Context) {
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at - WINDOW_MS, WINDOW_MS, pending)
     }
 
-    /** "Remind me later": the reminder again [SNOOZE_MS] from [now]. Not one of the set reminders. */
+    /** "Remind me later": the reminder again [SNOOZE_MS] from [now], kept apart from the set reminders. */
     fun snooze(r: Reminder, now: Instant) {
-        val at = now.toEpochMilli() + SNOOZE_MS
-        val pending = PendingIntent.getBroadcast(
-            context, 0, intent(context, r, ACTION, scheme = "snooze"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val later = r.copy(at = Instant.ofEpochMilli(now.toEpochMilli() + SNOOZE_MS))
+        prefs.edit { putString(SNOOZED, Reminder.listToJson(snoozed().filter { it.pick != r.pick } + later)) }
+        arm(later.at.toEpochMilli(), snoozePending(later, PendingIntent.FLAG_UPDATE_CURRENT) ?: return)
+    }
+
+    private fun snoozePending(r: Reminder, flags: Int): PendingIntent? =
+        PendingIntent.getBroadcast(context, 0, intent(context, r, ACTION, scheme = SNOOZE_SCHEME), flags or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun arm(at: Long, pending: PendingIntent) {
         if (exactAllowed(context)) {
             try {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
@@ -74,6 +119,9 @@ class ReminderAlarms(private val context: Context) {
     companion object {
         private const val FILE = "reminders"
         private const val KEY = "set"
+        private const val SHOWN = "shown"
+        private const val SNOOZED = "snoozed"
+        const val SNOOZE_SCHEME = "snooze"
         const val ACTION = "de.networkxxiii.fernseher.action.REMINDER"
         const val SNOOZE = "de.networkxxiii.fernseher.action.REMINDER_LATER"
 

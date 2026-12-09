@@ -3,7 +3,9 @@ package de.networkxxiii.fernseher.shell
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import de.networkxxiii.fernseher.MainActivity
+import de.networkxxiii.fernseher.core.data.Selection
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -20,6 +22,7 @@ sealed interface OpenRequest {
             .setData(Uri.fromParts("open", tag, null))
             .putExtra(EXTRA_PROGRAMME, id)
             .putExtra(EXTRA_PLAY, play)
+            .putExtra(EXTRA_TOKEN, token(context))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
@@ -38,13 +41,29 @@ sealed interface OpenRequest {
 
         private const val EXTRA_PROGRAMME = "de.networkxxiii.fernseher.extra.PROGRAMME"
         private const val EXTRA_PLAY = "de.networkxxiii.fernseher.extra.PLAY"
+        private const val EXTRA_TOKEN = "de.networkxxiii.fernseher.extra.TOKEN"
         private val SLUG = Regex("^[a-z0-9-]{1,64}$")
 
-        /** What an intent asks to open: a reminder's extras, or a website link; null for neither. */
-        fun from(intent: Intent?): OpenRequest? {
+        /**
+         * The app's own secret for its notifications' intents: the activity is exported (for the
+         * launcher and links), and only the app's own reminders may ask it to play something.
+         */
+        private fun token(context: Context): String {
+            val prefs = context.getSharedPreferences("open", Context.MODE_PRIVATE)
+            prefs.getString("token", null)?.let { return it }
+            val token = java.util.UUID.randomUUID().toString()
+            prefs.edit { putString("token", token) }
+            return token
+        }
+
+        /** What an intent asks to open: one of the app's reminders, or a website link; null for neither. */
+        fun from(context: Context, intent: Intent?): OpenRequest? {
             intent ?: return null
             val id = intent.getLongExtra(EXTRA_PROGRAMME, -1L)
-            if (id >= 0) return Programme(id, intent.getBooleanExtra(EXTRA_PLAY, false))
+            if (id >= 0) {
+                if (intent.getStringExtra(EXTRA_TOKEN) != token(context)) return null
+                return Programme(id, intent.getBooleanExtra(EXTRA_PLAY, false))
+            }
             if (intent.action != Intent.ACTION_VIEW) return null
             return intent.data?.let(::fromLink)
         }
@@ -61,7 +80,9 @@ sealed interface OpenRequest {
                 parts.isEmpty() -> ToTab(Tab.Guide)
                 parts.size == 2 && parts[0] == "event" -> parts[1].toLongOrNull()?.takeIf { it > 0 }?.let { Programme(it) }
                 parts.size == 2 && parts[0] == "channel" && SLUG.matches(parts[1]) -> Channel(parts[1], date(uri.getQueryParameter("d")))
-                parts.size == 1 && parts[0] == "planner" -> uri.getQueryParameter("p")?.let(::Shared) ?: ToTab(Tab.Planner)
+                // A shared selection with nothing readable in it is just the planner.
+                parts.size == 1 && parts[0] == "planner" ->
+                    uri.getQueryParameter("p")?.takeIf { Selection.decode(it).isNotEmpty() }?.let(::Shared) ?: ToTab(Tab.Planner)
                 else -> null
             }
         }

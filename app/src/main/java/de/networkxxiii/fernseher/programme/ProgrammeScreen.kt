@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.programme
 
+import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.toggleableState
 import de.networkxxiii.fernseher.core.data.Pick
@@ -143,14 +144,17 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
             handle[AUTOPLAYED] = !value
         }
 
+    /** What to play, once, when the page was opened to play: [media] null when no entry has a stream (yet). */
+    class Autoplay(val media: Long?)
+
     /** The Mediathek entry to play now, once: when the page was opened to play and the details are in. */
-    fun takeAutoplay(details: Details): Long? {
+    fun takeAutoplay(details: Details): Autoplay? {
         if (!autoplay) return null
         val media = (details as? Details.Loaded)?.detail?.media ?: return null
         autoplay = false
         // As the page's "Play": an entry with streams, the one matched to this airing first.
         val playable = media.filter { it.streams.isNotEmpty() }
-        return (playable.firstOrNull { it.kind == "airing" } ?: playable.firstOrNull())?.id
+        return Autoplay((playable.firstOrNull { it.kind == "airing" } ?: playable.firstOrNull())?.id)
     }
 
     val cached: StateFlow<Programme?> = flow { emit(data.guide.programme(id)) }
@@ -254,7 +258,11 @@ fun ProgrammeScreen(
         }
     }
     // Opened from a reminder's "Play in the Mediathek": play as soon as the entries are known.
-    LaunchedEffect(details) { vm.takeAutoplay(details)?.let(onPlay) }
+    LaunchedEffect(details) {
+        val autoplay = vm.takeAutoplay(details) ?: return@LaunchedEffect
+        // Not online yet (the reminder only expects it): say so rather than do nothing.
+        autoplay.media?.let(onPlay) ?: Toast.makeText(context, R.string.programme_autoplay_missing, Toast.LENGTH_LONG).show()
+    }
     ProgrammeContent(
         cached = cached,
         details = details,

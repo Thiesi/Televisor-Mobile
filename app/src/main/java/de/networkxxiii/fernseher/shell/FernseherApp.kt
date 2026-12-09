@@ -87,7 +87,8 @@ fun FernseherApp(
     LaunchedEffect(opened) {
         when (opened) {
             null -> return@LaunchedEffect
-            is OpenRequest.Programme -> navController.navigate(ProgrammeRoute(opened.id, opened.play))
+            // Tapping the same reminder again doesn't stack the page once more.
+            is OpenRequest.Programme -> navController.navigate(ProgrammeRoute(opened.id, opened.play)) { launchSingleTop = true }
             is OpenRequest.Channel ->
                 navController.navigate(ChannelRoute(opened.slug, (opened.day ?: BroadcastDay.of(data.clock.instant())).toEpochDay()))
             is OpenRequest.Shared -> navController.navigate(SharedPlanRoute(opened.code))
@@ -175,6 +176,7 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
             SharedPlanScreen(
                 now,
                 onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onGuide = { onTab(Tab.Guide) },
                 onOwn = {
                     navController.popBackStack()
                     onTab(Tab.Planner)

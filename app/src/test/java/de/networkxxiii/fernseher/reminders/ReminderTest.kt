@@ -126,6 +126,33 @@ class ReminderTest {
     }
 
     @Test
+    fun aReminderThatCameEarlyIsNotSetAgain() {
+        settings.setPicks(listOf(Pick(3)))
+        settings.setReminderMinutes(10)
+        runWorker()
+        val set = ReminderAlarms(app).scheduled().single()
+        // Without exact alarms it may come up to ten minutes early, while its time is still ahead.
+        ReminderReceiver().onReceive(app, ReminderAlarms.intent(app, set))
+        runWorker()
+        assertTrue(ReminderAlarms(app).scheduled().isEmpty())
+    }
+
+    @Test
+    fun remindMeLaterFollowsThePicks() {
+        settings.setPicks(listOf(Pick(3)))
+        settings.setReminderMinutes(10)
+        val alarms = ReminderAlarms(app)
+        alarms.snooze(reminder(3, "13:50"), Instant.now())
+        runWorker()
+        assertEquals(listOf(3L), alarms.snoozed().map { it.pick })
+
+        settings.setPicks(emptyList())
+        runWorker()
+        assertTrue(alarms.snoozed().isEmpty())
+        assertTrue(alarmManager.scheduledAlarms.isEmpty())
+    }
+
+    @Test
     @Config(qualifiers = "de")
     fun aTvReminderOpensTheAiringAndCanComeAgainLater() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
@@ -133,7 +160,7 @@ class ReminderTest {
         ReminderNotifications.show(app, r, TestFixtures.at("13:50"))
         val shown = notifications.allNotifications.single()
         assertEquals(listOf("Öffnen", "Später erinnern"), shown.actions.map { it.title.toString() })
-        assertEquals(OpenRequest.Programme(33), OpenRequest.from(shadowOf(shown.contentIntent).savedIntent))
+        assertEquals(OpenRequest.Programme(33), OpenRequest.from(app, shadowOf(shown.contentIntent).savedIntent))
 
         // "Remind me later": the notification goes, and comes again in ten minutes.
         val later = shadowOf(shown.actions[1].actionIntent).savedIntent
@@ -154,7 +181,7 @@ class ReminderTest {
         val shown = notifications.allNotifications.single()
         assertEquals("Jetzt wohl in der Mediathek", shown.extras.getCharSequence("android.text").toString())
         assertEquals(listOf("In der Mediathek abspielen", "Öffnen"), shown.actions.map { it.title.toString() })
-        assertEquals(OpenRequest.Programme(5, play = true), OpenRequest.from(shadowOf(shown.actions[0].actionIntent).savedIntent))
+        assertEquals(OpenRequest.Programme(5, play = true), OpenRequest.from(app, shadowOf(shown.actions[0].actionIntent).savedIntent))
     }
 
     @Test

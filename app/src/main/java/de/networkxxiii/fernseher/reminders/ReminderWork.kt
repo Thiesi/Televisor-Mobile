@@ -43,6 +43,9 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val data = FernseherData.get(applicationContext)
         val alarms = ReminderAlarms(applicationContext)
         val minutes = data.settings.reminderMinutes.value
+        // "Remind me later" stays only for programmes still picked, with reminders on.
+        val picked = data.planner.picks.value.map { it.event }.toSet()
+        alarms.keepSnoozed { minutes > 0 && it.pick in picked }
         if (minutes == 0) {
             alarms.replace(emptyList())
             return Result.success()
@@ -104,11 +107,15 @@ class ReminderSystemReceiver : BroadcastReceiver() {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val reminder = intent.getStringExtra(ReminderAlarms.EXTRA)?.let(Reminder::fromJson) ?: return
+        val alarms = ReminderAlarms(context)
         when (intent.action) {
-            ReminderAlarms.ACTION -> ReminderNotifications.show(context, reminder, Instant.now())
+            ReminderAlarms.ACTION -> {
+                if (intent.data?.scheme == ReminderAlarms.SNOOZE_SCHEME) alarms.snoozeCame(reminder.pick) else alarms.shown(reminder)
+                ReminderNotifications.show(context, reminder, Instant.now())
+            }
             ReminderAlarms.SNOOZE -> {
                 NotificationManagerCompat.from(context).cancel(ReminderNotifications.id(reminder.pick))
-                ReminderAlarms(context).snooze(reminder, Instant.now())
+                alarms.snooze(reminder, Instant.now())
             }
         }
     }
@@ -160,6 +167,7 @@ object ReminderNotifications {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(open)
         if (r.kind == Reminder.Kind.Mediathek) {
             val play = activity(context, OpenRequest.Programme(r.event, play = true), "${r.pick}/play")

@@ -89,11 +89,23 @@ class OpenRequestTest {
         assertEquals(OpenRequest.Channel("das-erste", null), read("$site/channel/das-erste?d=gestern"))
         assertEquals(OpenRequest.Shared("2n.2p!"), read("$site/planner?p=2n.2p!"))
         assertEquals(OpenRequest.ToTab(Tab.Planner), read("$site/planner"))
+        // Nothing readable to take over: just the planner.
+        assertEquals(OpenRequest.ToTab(Tab.Planner), read("$site/planner?p="))
+        assertEquals(OpenRequest.ToTab(Tab.Planner), read("$site/planner?p=@@"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read("$site/?t=2026-12-09T20:00"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read(site))
         // Pages the app doesn't have, other hosts and plain http stay out.
         listOf("$site/event/abc", "$site/event/3/extra", "$site/account", "$site/downloads", "http://televisor.networkxxiii.de/event/3",
             "https://example.org/event/3", "https://fernseher.networkxxiii.de/event/3").forEach { assertNull(it, read(it)) }
+    }
+
+    @Test
+    fun onlyTheAppsOwnRemindersMayAskToPlay() {
+        val own = OpenRequest.Programme(3, play = true).intent(app, "test")
+        assertEquals(OpenRequest.Programme(3, play = true), OpenRequest.from(app, own))
+        val forged = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+            .putExtra("de.networkxxiii.fernseher.extra.PROGRAMME", 3L).putExtra("de.networkxxiii.fernseher.extra.PLAY", true)
+        assertNull(OpenRequest.from(app, forged))
     }
 
     @Test

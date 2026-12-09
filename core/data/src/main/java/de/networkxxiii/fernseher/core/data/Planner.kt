@@ -98,12 +98,19 @@ interface PlanStore {
             if (file.exists()) SavedPlan.fromJson(file.readText()) else null
         }.getOrNull()
 
+        /** The planner screen and the reminders may save at once: one writer at a time, each with its own temp file. */
         override fun save(plan: SavedPlan) {
-            runCatching {
-                val tmp = File(file.parentFile, file.name + ".tmp")
-                tmp.writeText(plan.toJson())
-                tmp.renameTo(file)
+            synchronized(LOCK) {
+                runCatching {
+                    val tmp = File.createTempFile(file.name, ".tmp", file.parentFile)
+                    tmp.writeText(plan.toJson())
+                    if (!tmp.renameTo(file)) tmp.delete()
+                }
             }
+        }
+
+        private companion object {
+            val LOCK = Any()
         }
     }
 }
