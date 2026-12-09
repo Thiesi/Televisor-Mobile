@@ -11,7 +11,6 @@
     <string name="tab_planner">Planer</string>
     <string name="tab_settings">Optionen</string>
 
-    <string name="screen_being_built">Diese Ansicht ist noch im Aufbau.</string>
 
     <!-- Programme data on the device (the website's wording where it has one). -->
     <string name="data_stale">Die Programmdaten wurden zuletzt am %1$s aktualisiert. Sie sind möglicherweise veraltet.</string>
@@ -148,4 +147,45 @@
         <item quantity="other">nur die neuesten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
     </plurals>
     <string name="programme_earlier_newest">Die neuesten %1$s von %2$s sind aufgeführt.</string>
+    <string name="pick_plan">Planen</string>
+    <string name="pick_in_planner">Im Planer</string>
+    <string name="pick_important">Wichtig</string>
+    <string name="pick_mark_important">Als wichtig markieren</string>
+    <string name="pick_to_planner">Zum Planer</string>
+    <string name="planner_count">%1$s von %2$s Vormerkungen</string>
+    <string name="planner_empty">Noch nichts vorgemerkt. Merke dir Sendungen im Fernsehprogramm oder in der Suche mit „+“ vor. Überschneiden sie sich, findet der Planer Wiederholungen und Fassungen in der Mediathek, damit du alle sehen kannst.</string>
+    <string name="planner_to_guide">Zum Fernsehprogramm</string>
+    <string name="planner_mode">Planungsvorliebe</string>
+    <string name="planner_mode_balanced">Ausgewogen</string>
+    <string name="planner_mode_live">Lieber Fernsehen</string>
+    <string name="planner_mode_mediathek">Lieber Mediathek</string>
+    <string name="planner_working">Der Plan wird erstellt …</string>
+    <string name="planner_offline">Für den Plan braucht Fernseher eine Verbindung.</string>
+    <string name="planner_failed">Der Plan ließ sich gerade nicht erstellen.</string>
+    <string name="planner_last">Unten der Plan vom %1$s.</string>
+    <string name="planner_conflicts">Deine Vormerkungen überschneiden sich (%1$s×). Der Plan unten weicht, wo es geht, auf Wiederholungen oder die Mediathek aus.</string>
+    <string name="planner_watch_tv">Im Fernsehen ansehen</string>
+    <string name="planner_watch_online">In der Mediathek ansehen</string>
+    <string name="planner_lost">Nicht planbar</string>
+    <string name="planner_lost_note">Keine passende Ausstrahlung mehr und nicht in der Mediathek.</string>
+    <string name="planner_remove">Aus dem Planer entfernen</string>
+    <string name="planner_now">jetzt</string>
+    <string name="planner_expected">erwartet nach der Ausstrahlung am %1$s</string>
+    <string name="planner_reason_as_selected">Wie gewählt</string>
+    <string name="planner_reason_parallel">Gleiche Zeit, anderer Sender</string>
+    <string name="planner_reason_rerun">Wiederholung</string>
+    <string name="planner_reason_mediathek">In der Mediathek</string>
+    <string name="planner_reason_mediathek_expected">Wohl in der Mediathek</string>
+    <string name="planner_reason_unplanned">Nicht planbar</string>
+    <string name="planner_busy">Die gewählte Ausstrahlung fällt in eine belegte Zeit.</string>
+    <string name="planner_moved_by">Ausgewichen wegen Überschneidung mit</string>
+    <string name="planner_backups">Ausweichtermin im Fernsehen:</string>
+    <string name="planner_share">Diese Auswahl teilen</string>
+    <string name="planner_share_note">Der Link enthält nur die vorgemerkten Sendungen. Wer ihn öffnet, sieht den Plan und kann ihn übernehmen.</string>
+    <string name="planner_share_button">Link teilen</string>
+    <string name="planner_not_optimal">Viele Überschneidungen: Dieser Plan ist gut, aber vielleicht nicht der bestmögliche.</string>
+    <string name="planner_clear">Alle Vormerkungen entfernen</string>
+    <string name="planner_clear_title">Alle %1$s Vormerkungen entfernen?</string>
+    <string name="planner_clear_confirm">Entfernen</string>
+    <string name="planner_clear_cancel">Abbrechen</string>
 </resources>

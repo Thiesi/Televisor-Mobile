@@ -26,6 +26,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     val status: StateFlow<DataStatus?> =
         data.guide.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Ids of the picked programmes, for the "+ Plan" toggles everywhere. */
+    val picked: StateFlow<Set<Long>> =
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun pick(id: Long, on: Boolean) = data.planner.setPicked(id, on)
+
     /** When the app comes to the front: sync unless the last complete sync is recent. */
     fun syncIfDue() {
         data.syncInBackground(SYNC_ON_START_AFTER)

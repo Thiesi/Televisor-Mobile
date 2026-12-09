@@ -131,6 +131,51 @@ data class ApiStreamChoice(
 @Serializable
 data class ApiSearchResult(val events: List<ApiEvent>, val more: Boolean = false)
 
+@Serializable
+data class ApiPickIn(val event: Long, val important: Boolean = false)
+
+/** What `POST plan` takes: the picks, the preference, and the hidden channels (no reruns offered there). */
+@Serializable
+data class ApiPlanRequest(
+    val picks: List<ApiPickIn>,
+    val mode: String = "balanced",
+    @SerialName("skip_channels") val skipChannels: List<String> = emptyList(),
+)
+
+/** Where to watch: live (an airing) or in the Mediathek (now, or [certainty] that it will be). */
+@Serializable
+data class ApiPlanOption(
+    val kind: String,
+    @Serializable(InstantIso::class) val start: Instant? = null,
+    @Serializable(InstantIso::class) val end: Instant? = null,
+    val event: Long? = null,
+    val channels: List<String> = emptyList(),
+    val media: Long? = null,
+    val certainty: Double = 1.0,
+    @SerialName("available_from") @Serializable(InstantIso::class) val availableFrom: Instant? = null,
+)
+
+/** One pick and how the plan has it watched. [reason]: as_selected, parallel, rerun, mediathek, mediathek_expected, unplanned. */
+@Serializable
+data class ApiAssignment(
+    val event: Long,
+    val title: String,
+    val subtitle: String = "",
+    val important: Boolean = false,
+    val reason: String,
+    val option: ApiPlanOption? = null,
+    @SerialName("moved_by") val movedBy: List<Long> = emptyList(),
+    val busy: Boolean = false,
+    val backups: List<ApiPlanOption> = emptyList(),
+)
+
+@Serializable
+data class ApiPlanResult(
+    val assignments: List<ApiAssignment>,
+    val conflicts: List<List<Long>> = emptyList(),
+    val optimal: Boolean = true,
+)
+
 /** `2026-12-09T04:00:00Z` and the other ISO 8601 forms `Instant.parse` reads. */
 object InstantIso : KSerializer<Instant> {
     override val descriptor = PrimitiveSerialDescriptor("Instant", PrimitiveKind.STRING)

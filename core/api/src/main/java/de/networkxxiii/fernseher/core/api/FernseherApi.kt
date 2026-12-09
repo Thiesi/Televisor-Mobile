@@ -13,6 +13,8 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -63,6 +65,19 @@ class FernseherApi(
             if (genres.isNotEmpty()) addQueryParameter("g", genres.joinToString(","))
             if (past) addQueryParameter("when", "past")
         }, null, ApiSearchResult.serializer()))
+
+    /** The plan for [request]: live, a rerun or the Mediathek per pick. The server stores nothing. */
+    suspend fun plan(request: ApiPlanRequest): ApiPlanResult {
+        val body = ApiJson.encodeToString(ApiPlanRequest.serializer(), request).toRequestBody(JSON)
+        val call = Request.Builder()
+            .url(url("plan"))
+            .header("Accept", "application/json")
+            .header("User-Agent", userAgent)
+            .post(body)
+            .build()
+        val response = http.newCall(call).await()
+        return withContext(Dispatchers.IO) { response.use { fresh(read(it, ApiPlanResult.serializer())) } }
+    }
 
     /** The stream to hand to a player: all languages where the broadcaster has them, unless [quality]. */
     suspend fun stream(mediaId: Long, quality: String? = null): ApiStreamChoice =
@@ -118,6 +133,7 @@ class FernseherApi(
 
     companion object {
         val PRODUCTION: HttpUrl = "https://fernseher.networkxxiii.de/api/v1/".toHttpUrl()
+        private val JSON = "application/json".toMediaType()
     }
 }
 

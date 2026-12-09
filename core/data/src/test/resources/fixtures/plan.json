@@ -1,0 +1,81 @@
+{
+ "assignments": [
+  {
+   "event": 2936,
+   "title": "Tatort: Des Teufels langer Atem",
+   "subtitle": "Fernsehfilm Deutschland 2021",
+   "important": false,
+   "reason": "as_selected",
+   "option": {
+    "kind": "live",
+    "start": "2026-12-09T21:00:00Z",
+    "end": "2026-12-09T22:30:00Z",
+    "event": 2936,
+    "channels": [
+     "sr-fernsehen",
+     "swr-bw"
+    ],
+    "media": null,
+    "certainty": 1.0,
+    "available_from": null
+   },
+   "moved_by": [],
+   "busy": false,
+   "backups": []
+  },
+  {
+   "event": 19073,
+   "title": "Tatort: Totes Herz",
+   "subtitle": "Fernsehfilm Deutschland 2023",
+   "important": true,
+   "reason": "mediathek_expected",
+   "option": {
+    "kind": "mediathek",
+    "start": null,
+    "end": null,
+    "event": null,
+    "channels": [],
+    "media": null,
+    "certainty": 0.6,
+    "available_from": "2026-12-09T22:55:00Z"
+   },
+   "moved_by": [
+    2936
+   ],
+   "busy": false,
+   "backups": []
+  },
+  {
+   "event": 194,
+   "title": "Tagesschau",
+   "subtitle": "",
+   "important": false,
+   "reason": "as_selected",
+   "option": {
+    "kind": "live",
+    "start": "2026-12-09T19:00:00Z",
+    "end": "2026-12-09T19:15:00Z",
+    "event": 194,
+    "channels": [
+     "tagesschau24",
+     "ard-alpha",
+     "br-fernsehen-sued"
+    ],
+    "media": null,
+    "certainty": 1.0,
+    "available_from": null
+   },
+   "moved_by": [],
+   "busy": false,
+   "backups": []
+  }
+ ],
+ "conflicts": [
+  [
+   2936,
+   19073
+  ]
+ ],
+ "optimal": true,
+ "_comment_added_later": "fields the app does not know are ignored"
+}

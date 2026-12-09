@@ -1,6 +1,12 @@
 package de.networkxxiii.fernseher.guide
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -87,9 +93,43 @@ private val FLAG_CHIPS = listOf(
     Triple("clear_speech", null, R.string.flag_clear_speech),
 )
 
+/** The picks, for the "+ Plan" toggles in lists and the marks in the grid. Absent: no toggles. */
+class PickActions(val picked: Set<Long>, val onPick: (Long, Boolean) -> Unit)
+
+val LocalPickActions = compositionLocalOf<PickActions?> { null }
+
+fun pickTag(id: Long) = "pick_$id"
+
+/**
+ * The website's "+ Plan" / "✓ In the planner" of a list row, as a square toggle with a 48 dp target:
+ * steel when the programme is picked.
+ */
+@Composable
+fun PickToggle(id: Long, title: String, picked: Boolean, onPick: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(if (picked) R.string.pick_in_planner else R.string.pick_plan) + ": " + title
+    Box(
+        modifier
+            .size(48.dp)
+            .toggleable(value = picked, role = Role.Checkbox, onValueChange = onPick)
+            .semantics { contentDescription = label }
+            .testTag(pickTag(id)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .then(if (picked) Modifier.background(StationColors.Steel) else Modifier.border(1.dp, StationColors.FieldEdge)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (picked) "✓" else "+", style = MaterialTheme.typography.titleMedium, color = if (picked) StationColors.OnSteel else StationColors.Steel)
+        }
+    }
+}
+
 /**
  * A programme in a list (the website's `.ev-row`, narrow layout): time, title, subtitle, then the
- * lamp, genre and flags. The programme on air is lighter; one that has ended is dimmed.
+ * lamp, genre and flags; with [LocalPickActions], the "+ Plan" toggle while it has not ended. The
+ * programme on air is lighter; one that has ended is dimmed.
  */
 @Composable
 fun ProgrammeItem(
@@ -102,12 +142,34 @@ fun ProgrammeItem(
 ) {
     val onAir = p.isOnAir(now)
     val past = !p.end.isAfter(now)
-    Column(
+    val picks = LocalPickActions.current
+    Row(
         modifier
             .fillMaxWidth()
             .then(if (onAir) Modifier.background(OnAirRowBackground) else Modifier)
+            .hairlineBelow(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProgrammeItemText(p, genre, onAir, past, channel, onClick, Modifier.weight(1f))
+        if (picks != null && !past) {
+            PickToggle(p.id, p.title, p.id in picks.picked, { picks.onPick(p.id, it) }, Modifier.padding(end = Spacing.S))
+        }
+    }
+}
+
+@Composable
+private fun ProgrammeItemText(
+    p: Programme,
+    genre: Genre?,
+    onAir: Boolean,
+    past: Boolean,
+    channel: String?,
+    onClick: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    Column(
+        modifier
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .hairlineBelow()
             .genreEdge(genre?.colour?.let(GenreColors::colorFromHex))
             .semantics(mergeDescendants = true) { }
             .testTag(programmeTag(p.id))

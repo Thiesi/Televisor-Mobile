@@ -1,5 +1,7 @@
 package de.networkxxiii.fernseher.programme
 
+import androidx.compose.ui.semantics.toggleableState
+import de.networkxxiii.fernseher.core.data.Pick
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -95,6 +97,9 @@ object ProgrammeTags {
     fun play(media: Long) = "programme_play_$media"
     fun open(media: Long) = "programme_open_$media"
     const val EARLIER = "programme_earlier"
+    const val PICK = "programme_pick"
+    const val IMPORTANT = "programme_important"
+    const val TO_PLANNER = "programme_to_planner"
     const val CHANNEL = "programme_channel"
     fun airing(event: Long) = "programme_airing_$event"
     fun review(site: String) = "programme_review_$site"
@@ -159,6 +164,14 @@ class ProgrammeViewModel(app: Application, handle: SavedStateHandle) : AndroidVi
 
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
+    /** This programme's pick, if it is picked. */
+    val pick: StateFlow<Pick?> = data.planner.picks.map { list -> list.firstOrNull { it.event == id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun pick(on: Boolean) = data.planner.setPicked(id, on)
+
+    fun important(on: Boolean) = data.planner.setImportant(id, on)
+
     /** The stream to hand to a player: the all-language one where the broadcaster has it. */
     suspend fun stream(mediaId: Long): Result<String> = try {
         Result.success(data.api.stream(mediaId).url)
@@ -194,9 +207,11 @@ fun ProgrammeScreen(
     onBack: () -> Unit,
     onProgramme: (Long) -> Unit,
     onChannel: (String, java.time.LocalDate) -> Unit,
+    onPlanner: () -> Unit = {},
     vm: ProgrammeViewModel = viewModel(),
 ) {
     val cached by vm.cached.collectAsStateWithLifecycle()
+    val pick by vm.pick.collectAsStateWithLifecycle()
     val details by vm.details.collectAsStateWithLifecycle()
     val names by vm.names.collectAsStateWithLifecycle()
     val lang = uiLanguage()
@@ -217,6 +232,10 @@ fun ProgrammeScreen(
         onRetry = vm::load,
         onProgramme = onProgramme,
         onChannel = onChannel,
+        pick = pick,
+        onPick = vm::pick,
+        onImportant = vm::important,
+        onPlanner = onPlanner,
         onOpen = { url -> openLink(context, url) },
         onPlay = { mediaId ->
             playing[mediaId] = R.string.programme_play_busy
@@ -271,6 +290,10 @@ fun ProgrammeContent(
     onChannel: (String, java.time.LocalDate) -> Unit,
     onOpen: (String) -> Unit,
     onPlay: (Long) -> Unit,
+    pick: Pick? = null,
+    onPick: ((Boolean) -> Unit)? = null,
+    onImportant: (Boolean) -> Unit = {},
+    onPlanner: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -367,6 +390,11 @@ fun ProgrammeContent(
             }
         }
 
+        // The website's planner buttons, while the programme has not ended.
+        if (basics != null && onPick != null && basics.end.isAfter(now)) {
+            PickRow(pick, onPick, onImportant, onPlanner)
+        }
+
         if (basics != null) {
             if (basics.description.isNotEmpty()) {
                 Text(basics.description, style = MaterialTheme.typography.bodyLarge, color = StationColors.Text)
@@ -450,6 +478,38 @@ fun ProgrammeContent(
             }
         }
     }
+}
+
+/** "+ Plan" / "✓ In the planner"; once picked, the ★ and the way to the planner. */
+@Composable
+private fun PickRow(pick: Pick?, onPick: (Boolean) -> Unit, onImportant: (Boolean) -> Unit, onPlanner: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        val picked = pick != null
+        StationButton(
+            if (picked) "✓ " + stringResource(R.string.pick_in_planner) else "+ " + stringResource(R.string.pick_plan),
+            onClick = { onPick(!picked) },
+            Modifier
+                .toggleableState(picked)
+                .testTag(ProgrammeTags.PICK),
+            kind = if (picked) ButtonKind.Primary else ButtonKind.Secondary,
+        )
+        if (pick != null) {
+            StationButton(
+                if (pick.important) "★ " + stringResource(R.string.pick_important) else "☆ " + stringResource(R.string.pick_mark_important),
+                onClick = { onImportant(!pick.important) },
+                Modifier
+                    .toggleableState(pick.important)
+                    .testTag(ProgrammeTags.IMPORTANT),
+                kind = if (pick.important) ButtonKind.Secondary else ButtonKind.Ghost,
+            )
+            StationButton(stringResource(R.string.pick_to_planner) + " ▸", onClick = onPlanner, Modifier.testTag(ProgrammeTags.TO_PLANNER), kind = ButtonKind.Ghost)
+        }
+    }
+}
+
+/** The website's `aria-pressed`: TalkBack hears the button as on or off. */
+private fun Modifier.toggleableState(on: Boolean) = semantics {
+    toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off
 }
 
 @Composable

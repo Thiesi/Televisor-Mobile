@@ -1,0 +1,189 @@
+package de.networkxxiii.fernseher.core.data
+
+import de.networkxxiii.fernseher.core.api.ApiException
+import de.networkxxiii.fernseher.core.api.ApiJson
+import de.networkxxiii.fernseher.core.api.ApiPickIn
+import de.networkxxiii.fernseher.core.api.ApiPlanRequest
+import de.networkxxiii.fernseher.core.api.ApiPlanResult
+import de.networkxxiii.fernseher.core.api.FernseherApi
+import java.io.File
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+
+/** A plan the server made, for the request it was made for ([key]), and when. */
+data class SavedPlan(val key: String, val result: ApiPlanResult, val at: Long) {
+    val time: Instant get() = Instant.ofEpochSecond(at)
+
+    fun toJson(): String = buildJsonObject {
+        put("key", key)
+        put("at", at)
+        put("result", ApiJson.encodeToJsonElement(ApiPlanResult.serializer(), result))
+    }.toString()
+
+    companion object {
+        fun fromJson(text: String): SavedPlan {
+            val o = ApiJson.parseToJsonElement(text).jsonObject
+            return SavedPlan(
+                o.getValue("key").jsonPrimitive.content,
+                ApiJson.decodeFromJsonElement(ApiPlanResult.serializer(), o.getValue("result")),
+                o.getValue("at").jsonPrimitive.long,
+            )
+        }
+    }
+}
+
+/** The plan of the picks as the planner shows it. [last] is the previous plan for the same picks, if any. */
+sealed interface PlanState {
+    /** Nothing picked. */
+    data object Empty : PlanState
+    data class Loading(val last: SavedPlan?) : PlanState
+    data class Ready(val plan: SavedPlan) : PlanState
+    data class Failed(val error: SyncError, val last: SavedPlan?) : PlanState
+}
+
+/** Where the last plan is kept, so the planner shows it without a connection. */
+interface PlanStore {
+    fun load(): SavedPlan?
+    fun save(plan: SavedPlan)
+
+    class Memory : PlanStore {
+        @Volatile private var plan: SavedPlan? = null
+        override fun load() = plan
+        override fun save(plan: SavedPlan) {
+            this.plan = plan
+        }
+    }
+
+    /** A file outside backups (the plan is rebuilt from the picks, which are backed up). */
+    class InFile(private val file: File) : PlanStore {
+        override fun load(): SavedPlan? = runCatching {
+            if (file.exists()) SavedPlan.fromJson(file.readText()) else null
+        }.getOrNull()
+
+        override fun save(plan: SavedPlan) {
+            runCatching {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(plan.toJson())
+                tmp.renameTo(file)
+            }
+        }
+    }
+}
+
+/**
+ * The planner: the picks (kept in [Settings], in the website's selection code) and their plan, which
+ * the server makes (`POST plan`, the website's own planner). The plan is asked for again when the
+ * picks, the preference or the hidden channels change, when the programme data changes, and on
+ * [retry]; the last one is kept for when there is no connection.
+ */
+class Planner(
+    private val api: FernseherApi,
+    private val settings: Settings,
+    lineupRows: Flow<List<LineupRow>>,
+    epgUpdated: Flow<Instant?>,
+    private val clock: Clock,
+    private val store: PlanStore,
+) {
+    val picks: StateFlow<List<Pick>> = settings.picks
+    val mode: StateFlow<PlanMode> = settings.planMode
+
+    /** Ids of the picked programmes. */
+    val picked: Flow<Set<Long>> = picks.map { list -> list.map { it.event }.toSet() }
+
+    /** Picks: the website's "+ Plan" adds at the end; removing takes it out. At most [Selection.MAX]. */
+    fun setPicked(event: Long, on: Boolean) {
+        val list = picks.value
+        val has = list.any { it.event == event }
+        when {
+            on && !has && list.size < Selection.MAX -> settings.setPicks(list + Pick(event))
+            !on && has -> settings.setPicks(list.filterNot { it.event == event })
+        }
+    }
+
+    /** The website's ★: marking an unpicked programme important picks it. */
+    fun setImportant(event: Long, on: Boolean) {
+        val list = picks.value
+        if (list.any { it.event == event }) {
+            settings.setPicks(list.map { if (it.event == event) it.copy(important = on) else it })
+        } else if (on && list.size < Selection.MAX) {
+            settings.setPicks(list + Pick(event, important = true))
+        }
+    }
+
+    fun clear() = settings.setPicks(emptyList())
+
+    fun setMode(mode: PlanMode) = settings.setPlanMode(mode)
+
+    private val attempt = MutableStateFlow(0)
+
+    fun retry() {
+        attempt.value++
+    }
+
+    /** Variants of hidden channels: the website offers no reruns there. */
+    private val skip = lineupRows.map { rows ->
+        rows.filter { it.hidden }.flatMap { r -> r.entry.variants.map { it.slug } }.sorted()
+    }.distinctUntilChanged()
+
+    private val request: Flow<ApiPlanRequest?> = combine(picks, mode, skip) { p, m, s ->
+        if (p.isEmpty()) null else ApiPlanRequest(p.map { ApiPickIn(it.event, it.important) }, m.code, s)
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state: Flow<PlanState> = combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, _, _ -> r }
+        .flatMapLatest { r ->
+            if (r == null) flowOf<PlanState>(PlanState.Empty) else flow<PlanState> {
+                val key = keyOf(r)
+                val last = withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == key }
+                emit(PlanState.Loading(last))
+                // Taps in a row (remove, star, …) settle into one request.
+                delay(SETTLE_MS)
+                emit(
+                    try {
+                        val plan = SavedPlan(key, api.plan(r), clock.instant().epochSecond)
+                        withContext(Dispatchers.IO) { store.save(plan) }
+                        PlanState.Ready(plan)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ApiException) {
+                        PlanState.Failed(if (e.status == 429) SyncError.RateLimited else SyncError.Server, last)
+                    } catch (_: IOException) {
+                        PlanState.Failed(SyncError.Offline, last)
+                    } catch (_: SerializationException) {
+                        PlanState.Failed(SyncError.Server, last)
+                    },
+                )
+            }
+        }
+        // Off the main thread: the settle delay and the request run on a background clock.
+        .flowOn(Dispatchers.Default)
+
+    private fun keyOf(r: ApiPlanRequest) =
+        r.picks.joinToString(".") { it.event.toString(36) + if (it.important) "!" else "" } + "|" + r.mode + "|" + r.skipChannels.joinToString(",")
+
+    private companion object {
+        const val SETTLE_MS = 300L
+    }
+}

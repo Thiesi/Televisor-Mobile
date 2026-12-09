@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -33,6 +34,7 @@ class FernseherData(
     val api: FernseherApi,
     val clock: Clock = Clock.systemUTC(),
     val settings: Settings = Settings(),
+    planStore: PlanStore = PlanStore.Memory(),
 ) {
     val syncer = Syncer(api, database, clock)
 
@@ -58,6 +60,9 @@ class FernseherData(
     /** Every channel as shown or hidden, for the settings. */
     val lineupRows: Flow<List<LineupRow>> = combine(guide.channels, settings.lineupSpec, Lineup::arrange)
 
+    /** The planner's picks and their plan. */
+    val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore)
+
     companion object {
         @Volatile private var instance: FernseherData? = null
 
@@ -80,6 +85,7 @@ class FernseherData(
                 userAgent = "Fernseher-Android/${versionName(context)}",
             ),
             settings = Settings(context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)),
+            planStore = PlanStore.InFile(java.io.File(context.noBackupFilesDir, "plan.json")),
         )
 
         private fun versionName(context: Context): String =

@@ -8,7 +8,6 @@
     <string name="tab_planner">Planner</string>
     <string name="tab_settings">Settings</string>
 
-    <string name="screen_being_built">This view is still being built.</string>
 
     <string name="data_stale">The programme data was last updated on %1$s. It may be out of date.</string>
     <string name="data_none">No programme data has been received yet.</string>
@@ -139,4 +138,45 @@
         <item quantity="other">only the newest %1$d are shown; narrow it down with the filters</item>
     </plurals>
     <string name="programme_earlier_newest">The newest %1$s of %2$s are shown.</string>
+    <string name="pick_plan">Plan</string>
+    <string name="pick_in_planner">In the planner</string>
+    <string name="pick_important">Important</string>
+    <string name="pick_mark_important">Mark as important</string>
+    <string name="pick_to_planner">To the planner</string>
+    <string name="planner_count">%1$s of %2$s picks</string>
+    <string name="planner_empty">Nothing picked yet. Pick programmes in the TV guide or the search with “+”. When picks overlap, the planner finds reruns and Mediathek copies so you can see all of them.</string>
+    <string name="planner_to_guide">To the TV guide</string>
+    <string name="planner_mode">Planning preference</string>
+    <string name="planner_mode_balanced">Balanced</string>
+    <string name="planner_mode_live">Prefer TV</string>
+    <string name="planner_mode_mediathek">Prefer Mediathek</string>
+    <string name="planner_working">Making the plan …</string>
+    <string name="planner_offline">Fernseher needs a connection to make the plan.</string>
+    <string name="planner_failed">The plan couldn’t be made just now.</string>
+    <string name="planner_last">Below is the plan from %1$s.</string>
+    <string name="planner_conflicts">Your picks overlap (%1$s×). The plan below moves them to reruns or the Mediathek where it can.</string>
+    <string name="planner_watch_tv">Watch on TV</string>
+    <string name="planner_watch_online">Watch in the Mediathek</string>
+    <string name="planner_lost">Can’t be planned</string>
+    <string name="planner_lost_note">No airing left that fits, and not in the Mediathek.</string>
+    <string name="planner_remove">Remove from the planner</string>
+    <string name="planner_now">now</string>
+    <string name="planner_expected">expected after the airing on %1$s</string>
+    <string name="planner_reason_as_selected">As picked</string>
+    <string name="planner_reason_parallel">Same time, other channel</string>
+    <string name="planner_reason_rerun">Rerun</string>
+    <string name="planner_reason_mediathek">In the Mediathek</string>
+    <string name="planner_reason_mediathek_expected">Probably in the Mediathek</string>
+    <string name="planner_reason_unplanned">Can’t be planned</string>
+    <string name="planner_busy">The picked airing falls into a busy time.</string>
+    <string name="planner_moved_by">Moved because it overlaps with</string>
+    <string name="planner_backups">Fallback on TV:</string>
+    <string name="planner_share">Share this selection</string>
+    <string name="planner_share_note">The link contains only the picked programmes. Whoever opens it sees the plan and can take it over.</string>
+    <string name="planner_share_button">Share link</string>
+    <string name="planner_not_optimal">Many overlapping picks: this plan is good, but may not be the best possible one.</string>
+    <string name="planner_clear">Remove all picks</string>
+    <string name="planner_clear_title">Remove all %1$s picks?</string>
+    <string name="planner_clear_confirm">Remove</string>
+    <string name="planner_clear_cancel">Cancel</string>
 </resources>

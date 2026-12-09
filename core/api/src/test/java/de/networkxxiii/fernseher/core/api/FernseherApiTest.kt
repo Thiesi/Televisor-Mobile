@@ -87,6 +87,24 @@ class FernseherApiTest {
     }
 
     @Test
+    fun postsThePicksAndReadsThePlan() = runTest {
+        ok(fixture("plan.json"))
+        val plan = api.plan(ApiPlanRequest(listOf(ApiPickIn(2936), ApiPickIn(19073, important = true)), "live", listOf("kika")))
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/plan", request.url.encodedPath)
+        assertEquals(
+            """{"picks":[{"event":2936},{"event":19073,"important":true}],"mode":"live","skip_channels":["kika"]}""",
+            request.body?.utf8(),
+        )
+        val moved = plan.assignments.single { it.event == 19073L }
+        assertEquals("mediathek_expected", moved.reason)
+        assertEquals(listOf(2936L), moved.movedBy)
+        assertEquals(0.6, moved.option!!.certainty, 0.001)
+        assertEquals("sr-fernsehen", plan.assignments.first().option!!.channels.first())
+    }
+
+    @Test
     fun aMalformedDateIsAMalformedAnswerNotACrash() = runTest {
         ok("""{"date":"2026-12-09","start":"gestern","end":"2026-12-10T04:00:00Z","events":[]}""")
         val error = runCatching { api.day(LocalDate.parse("2026-12-09")) }.exceptionOrNull()

@@ -334,6 +334,9 @@ private fun HiddenCell(modifier: Modifier) {
 
 @Composable
 private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scroll: GridScroll, modifier: Modifier) {
+    // Picked programmes carry a ✓; picking itself is on the programme page and in the lists (a corner
+    // button would be far below a 48 dp target on a phone).
+    val picked = LocalPickActions.current?.picked?.contains(p.id) == true
     val onAir = p.isOnAir(now)
     val past = !p.end.isAfter(now)
     val edge = genre?.colour?.let(GenreColors::colorFromHex)
@@ -347,6 +350,7 @@ private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scro
         if (onAir) stringResource(de.networkxxiii.fernseher.core.ui.R.string.lamp_on_now) else null,
         genre?.label,
         if (p.mediathek) stringResource(R.string.in_mediathek) else null,
+        if (picked) stringResource(R.string.pick_in_planner) else null,
     ).joinToString(", ")
     Box(
         modifier
@@ -377,6 +381,7 @@ private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scro
             TimeAndMarks(
                 time = { Text(Formats.hm(p.start), style = MonoSmall, color = StationColors.TextMuted, maxLines = 1) },
                 marks = {
+                    if (picked) Text("✓", style = MonoSmall, color = StationColors.Steel, modifier = Modifier.testTag(pickTag(p.id)))
                     if (onAir) OnAirLamp()
                     if (p.mediathek) InfoChip(stringResource(R.string.mediathek), tone = ChipTone.Steel)
                 },

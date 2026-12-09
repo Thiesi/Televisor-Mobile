@@ -1,5 +1,10 @@
 package de.networkxxiii.fernseher.shell
 
+import androidx.compose.runtime.remember
+import de.networkxxiii.fernseher.planner.PlannerScreen
+import de.networkxxiii.fernseher.guide.PickActions
+import de.networkxxiii.fernseher.guide.LocalPickActions
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,7 +77,11 @@ fun FernseherApp(
             restoreState = true
         }
     }
-    val screens: @Composable () -> Unit = { Screens(navController, status, now, data::refresh, select) }
+    val picked by data.picked.collectAsStateWithLifecycle()
+    val pickActions = remember(picked) { PickActions(picked, data::pick) }
+    val screens: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalPickActions provides pickActions) { Screens(navController, status, now, data::refresh, select) }
+    }
 
     BoxWithConstraints(
         Modifier
@@ -133,10 +142,17 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
                 onBack = { navController.popBackStack() },
                 onProgramme = { navController.navigate(ProgrammeRoute(it)) },
                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
+                onPlanner = { onTab(Tab.Planner) },
             )
         }
         composable<SearchRoute> { SearchScreen(status, now, onProgramme = { navController.navigate(ProgrammeRoute(it)) }, onSettings = toSettings) }
-        composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
+        composable<PlannerRoute> {
+            PlannerScreen(
+                now,
+                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onGuide = { onTab(Tab.Guide) },
+            )
+        }
         composable<SettingsRoute> { SettingsScreen(status, now, onSync = onRefresh) }
     }
 }

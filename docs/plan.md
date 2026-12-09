@@ -58,8 +58,9 @@ These carry over from the website and the station. They are not up for trade-off
 | Toolchain | The one ChitChat Mobile runs in CI: Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2026.06.01, JDK 17. AGP 8.13 supports SDK 36 at most, so SDK, AGP and Kotlin move together. | 2026-12-07 |
 | Module layout | `app`, `tv`, `core:api`, `core:data`, `core:ui`. Features are packages inside `app` and `tv`, not modules of their own: the phone and the TV share data and tokens, not screens. A module is created when its first code arrives. | 2026-12-07 |
 | Tests | JVM: JUnit, Robolectric and Roborazzi screenshot tests (reference images in the repo, compared in CI). Robolectric runs SDK 34, because SDK 35+ under Robolectric needs Java 21; emulator journeys cover API 35 and 36. | 2026-12-07 |
-| Backup | Only the settings file (`settings.xml`: line-up and hidden genres; picks join it later). The cache is refilled by sync; the sign-in token is never backed up. On since M2.8. | 2026-12-09 |
+| Backup | Only the settings file (`settings.xml`: line-up, hidden genres, picks and the planning preference). The cache is refilled by sync; the sign-in token is never backed up. On since M2.8. | 2026-12-09 |
 | Offline cache | Whole broadcast days in Room, stored as the API delivers them. It is a cache: a schema change drops it and the next sync refills it. Sync when the app comes to the front if the last complete sync is older than 30 minutes, on pull-to-refresh, and daily in the background (WorkManager, network required). The stale notice follows the website: the last EPG grab known to the device is more than 6 hours old. | 2026-12-09 |
+| Planner | The plan is the server's (`POST plan`); the app stores only the picks (the website's selection code) and the preference, and keeps the last plan as a cache outside the backup. | 2026-12-09 |
 | App icon | The website's Fernseher mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
 
 ## 4. Open questions
@@ -127,10 +128,10 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 
 | Slice | Content | Done when |
 |---|---|---|
-| 3.1 | Picks stored on the device; plan from `POST plan`; conflict view like the website's | Same plan as the website |
+| 3.1 | Picks stored on the device; plan from `POST plan`; conflict view like the website's | Same plan as the website. *Done 2026-12-09:* picks are the website's selection code (`ct4.ct5!`, base-36 ids, `!` for important, at most 60) in `settings.xml`, so they are backed up and M4 can sync them as they are; the planning preference sits beside them. The Planner tab asks `POST plan` with the picks, the preference and every variant of the hidden line-up entries as `skip_channels` (as the website), a moment after the last change, and again when the programme data changes; the last plan is kept in `no_backup/plan.json` and shown, marked with its time, when offline. The page is the website's planner: count, preference (stacked below 560 dp), the amber overlap notice, "Watch on TV" by time, "Watch in the Mediathek", "Can't be planned", the reason chips in the website's tones, the why lines with links, ✕ per pick, the share card with the `?p=` link and the system share sheet, the not-optimal note, "Remove all picks" (asked once more; steel, not red), and the empty test card. Picking: a "+" / "✓" toggle on the list rows of the Guide, the channel page and search while a programme has not ended; on the programme page "+ Plan" / "✓ In the planner", the ☆/★ important toggle and "To the planner". The grid marks picked cells with a ✓ and has no picking corner (far below a 48 dp target). Checked on the emulator: four picks with one overlap gave the same assignments, reasons, certainties and conflict as `POST plan` for the same picks. |
 | 3.2 | Reminders: a notification N minutes before, with the notification channel and permission flow; exact-alarm request with fallback; rescheduled after reboot and after an EPG change | Emulator test across reboot and time shift |
 | 3.3 | Reminder actions: "Open", "Play in the Mediathek", "Snooze" | Journey test |
-| 3.4 | App Links: website links open in the app; planner share links (`?sel=`) import picks | `adb` App Link verification passes |
+| 3.4 | App Links: website links open in the app; planner share links (`?p=`, as the website) import picks | `adb` App Link verification passes |
 
 ### M4: Account and sync
 

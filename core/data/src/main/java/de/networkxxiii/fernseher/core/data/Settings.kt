@@ -6,12 +6,31 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The person's settings, kept on the device: the line-up spec ([Lineup]) and the hidden genres. Every
- * change goes through here, so the flows are always current. Without [prefs] (tests) they live in memory.
+ * The person's settings, kept on the device: the line-up spec ([Lineup]), the hidden genres, the
+ * planner's picks ([Selection]) and its preference. Every change goes through here, so the flows are
+ * always current. Without [prefs] (tests) they live in memory.
  */
 class Settings(private val prefs: SharedPreferences? = null) {
     private val spec = MutableStateFlow(prefs?.getString(LINEUP, null).orEmpty())
     private val hidden = MutableStateFlow(codes(prefs?.getString(HIDDEN, null).orEmpty()))
+    private val selection = MutableStateFlow(Selection.decode(prefs?.getString(PICKS, null)))
+    private val mode = MutableStateFlow(PlanMode.of(prefs?.getString(MODE, null)))
+
+    /** The planner's picks, in the order they were picked. */
+    val picks: StateFlow<List<Pick>> = selection.asStateFlow()
+
+    val planMode: StateFlow<PlanMode> = mode.asStateFlow()
+
+    fun setPicks(value: List<Pick>) {
+        val list = value.distinctBy { it.event }.take(Selection.MAX)
+        selection.value = list
+        prefs?.edit()?.apply { if (list.isEmpty()) remove(PICKS) else putString(PICKS, Selection.encode(list)) }?.apply()
+    }
+
+    fun setPlanMode(value: PlanMode) {
+        mode.value = value
+        prefs?.edit()?.apply { if (value == PlanMode.Balanced) remove(MODE) else putString(MODE, value.code) }?.apply()
+    }
 
     val lineupSpec: StateFlow<String> = spec.asStateFlow()
 
@@ -35,5 +54,7 @@ class Settings(private val prefs: SharedPreferences? = null) {
         const val FILE = "settings"
         private const val LINEUP = "lineup"
         private const val HIDDEN = "hidden_genres"
+        private const val PICKS = "picks"
+        private const val MODE = "plan_mode"
     }
 }

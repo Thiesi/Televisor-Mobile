@@ -1,0 +1,553 @@
+package de.networkxxiii.fernseher.planner
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.core.api.ApiAssignment
+import de.networkxxiii.fernseher.core.api.ApiPlanOption
+import de.networkxxiii.fernseher.core.api.ApiPlanResult
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.data.Pick
+import de.networkxxiii.fernseher.core.data.PlanMode
+import de.networkxxiii.fernseher.core.data.PlanState
+import de.networkxxiii.fernseher.core.data.SavedPlan
+import de.networkxxiii.fernseher.core.data.Selection
+import de.networkxxiii.fernseher.core.data.SyncError
+import de.networkxxiii.fernseher.core.ui.ButtonKind
+import de.networkxxiii.fernseher.core.ui.ChipTone
+import de.networkxxiii.fernseher.core.ui.InfoChip
+import de.networkxxiii.fernseher.core.ui.MonoSmall
+import de.networkxxiii.fernseher.core.ui.Notice
+import de.networkxxiii.fernseher.core.ui.OnAirLamp
+import de.networkxxiii.fernseher.core.ui.Segment
+import de.networkxxiii.fernseher.core.ui.SegmentedControl
+import de.networkxxiii.fernseher.core.ui.Spacing
+import de.networkxxiii.fernseher.core.ui.StationButton
+import de.networkxxiii.fernseher.core.ui.StationCard
+import de.networkxxiii.fernseher.core.ui.StationColors
+import de.networkxxiii.fernseher.core.ui.TestCard
+import de.networkxxiii.fernseher.core.ui.TimeText
+import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import de.networkxxiii.fernseher.guide.OnAirRowBackground
+import de.networkxxiii.fernseher.guide.hairlineBelow
+import de.networkxxiii.fernseher.shell.Tab
+import de.networkxxiii.fernseher.shell.uiLanguage
+import java.time.Instant
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+object PlannerTags {
+    val SCREEN = Tab.Planner.screenTag
+    const val COUNT = "planner_count"
+    const val EMPTY = "planner_empty"
+    const val TO_GUIDE = "planner_to_guide"
+    const val CONFLICTS = "planner_conflicts"
+    const val TV = "planner_tv"
+    const val ONLINE = "planner_online"
+    const val LOST = "planner_lost"
+    const val WORKING = "planner_working"
+    const val FAILED = "planner_failed"
+    const val RETRY = "planner_retry"
+    const val SHARE = "planner_share"
+    const val SHARE_LINK = "planner_share_link"
+    const val CLEAR = "planner_clear"
+    const val CLEAR_CONFIRM = "planner_clear_confirm"
+    fun mode(mode: PlanMode) = "planner_mode_${mode.code}"
+    fun row(event: Long) = "planner_row_$event"
+    fun remove(event: Long) = "planner_remove_$event"
+}
+
+/** The website's planner link for a selection. */
+fun shareUrl(picks: List<Pick>) = "https://fernseher.networkxxiii.de/planner?p=" + Selection.encode(picks)
+
+class PlannerViewModel(app: Application) : AndroidViewModel(app) {
+    private val data = FernseherData.get(app)
+    private val planner = data.planner
+
+    val picks: StateFlow<List<Pick>> = planner.picks
+    val mode: StateFlow<PlanMode> = planner.mode
+
+    /** Null until the planner has looked at the picks. */
+    val state: StateFlow<PlanState?> = planner.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Variant slug to its name (the website's `lineup.label`). */
+    val names: StateFlow<Map<String, String>> = data.guide.channels
+        .map { list -> list.flatMap { c -> c.variants.map { it.slug to it.name } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun setMode(mode: PlanMode) = planner.setMode(mode)
+
+    fun remove(event: Long) = planner.setPicked(event, false)
+
+    fun clear() = planner.clear()
+
+    fun retry() = planner.retry()
+}
+
+@Composable
+fun PlannerScreen(
+    now: Instant,
+    onProgramme: (Long) -> Unit,
+    onGuide: () -> Unit,
+    vm: PlannerViewModel = viewModel(),
+) {
+    val picks by vm.picks.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val names by vm.names.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    PlannerContent(
+        picks, mode, state, names, now,
+        onMode = vm::setMode, onRemove = vm::remove, onClear = vm::clear, onRetry = vm::retry,
+        onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
+    )
+}
+
+/** The website's planner page: the plan of the picks, by where to watch them. */
+@Composable
+fun PlannerContent(
+    picks: List<Pick>,
+    mode: PlanMode,
+    state: PlanState?,
+    names: Map<String, String>,
+    now: Instant,
+    onMode: (PlanMode) -> Unit = {},
+    onRemove: (Long) -> Unit = {},
+    onClear: () -> Unit = {},
+    onRetry: () -> Unit = {},
+    onProgramme: (Long) -> Unit = {},
+    onGuide: () -> Unit = {},
+    onShare: (String) -> Unit = {},
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .testTag(PlannerTags.SCREEN)
+            .padding(top = Spacing.L, bottom = Spacing.Xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.M),
+    ) {
+        Column(Modifier.padding(horizontal = Spacing.L), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+            Text(
+                stringResource(R.string.planner_count, picks.size.toString(), Selection.MAX.toString()).uppercaseForUi(),
+                style = MonoSmall,
+                color = StationColors.TextMuted,
+                modifier = Modifier.testTag(PlannerTags.COUNT),
+            )
+            Text(
+                stringResource(R.string.tab_planner).uppercaseForUi(),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            ModeChoice(mode, onMode)
+        }
+
+        when (state) {
+            null -> Unit
+            PlanState.Empty -> TestCard(
+                stringResource(R.string.planner_empty),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.L)
+                    .testTag(PlannerTags.EMPTY),
+            ) {
+                StationButton(stringResource(R.string.planner_to_guide), onGuide, Modifier.testTag(PlannerTags.TO_GUIDE))
+            }
+            is PlanState.Loading -> {
+                Working(Modifier.padding(horizontal = Spacing.L))
+                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear) }
+            }
+            is PlanState.Ready -> Plan(state.plan, picks, names, now, onRemove, onProgramme, onShare, onClear)
+            is PlanState.Failed -> {
+                Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
+                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear) }
+            }
+        }
+    }
+}
+
+/** The website's planning preference: side by side where it fits, else one above the other. */
+@Composable
+private fun ModeChoice(mode: PlanMode, onMode: (PlanMode) -> Unit) {
+    val labels = mapOf(
+        PlanMode.Balanced to stringResource(R.string.planner_mode_balanced),
+        PlanMode.Live to stringResource(R.string.planner_mode_live),
+        PlanMode.Mediathek to stringResource(R.string.planner_mode_mediathek),
+    )
+    val label = stringResource(R.string.planner_mode)
+    BoxWithConstraints(Modifier.semantics { contentDescription = label }) {
+        SegmentedControl(
+            PlanMode.entries.map { m -> Segment(labels.getValue(m), { onMode(m) }, selected = m == mode, tag = PlannerTags.mode(m)) },
+            choice = true,
+            stacked = maxWidth < 560.dp,
+        )
+    }
+}
+
+@Composable
+private fun Working(modifier: Modifier) {
+    Text(
+        stringResource(R.string.planner_working),
+        style = MaterialTheme.typography.bodyMedium,
+        color = StationColors.TextMuted,
+        modifier = modifier.testTag(PlannerTags.WORKING),
+    )
+}
+
+@Composable
+private fun Failed(error: SyncError, last: SavedPlan?, now: Instant, onRetry: () -> Unit, modifier: Modifier) {
+    val lang = uiLanguage()
+    Column(modifier.testTag(PlannerTags.FAILED), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        val why = stringResource(
+            when (error) {
+                SyncError.Offline -> R.string.planner_offline
+                SyncError.RateLimited -> R.string.archive_busy
+                SyncError.Server -> R.string.planner_failed
+            },
+        )
+        val shown = if (last != null) " " + stringResource(R.string.planner_last, Formats.moment(last.time, lang, now)) else ""
+        Notice(why + shown, Modifier.fillMaxWidth(), warning = error != SyncError.Offline)
+        StationButton(stringResource(R.string.programme_retry), onRetry, Modifier.testTag(PlannerTags.RETRY), kind = ButtonKind.Secondary)
+    }
+}
+
+@Composable
+private fun Plan(
+    plan: SavedPlan,
+    picks: List<Pick>,
+    names: Map<String, String>,
+    now: Instant,
+    onRemove: (Long) -> Unit,
+    onProgramme: (Long) -> Unit,
+    onShare: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    val result = plan.result
+    val titles = result.assignments.associate { it.event to it.title }
+    val important = picks.filter { it.important }.map { it.event }.toSet()
+    // The website's sections: on TV by time, in the Mediathek, and what cannot be planned.
+    val timed = result.assignments.filter { it.option?.kind == LIVE }.sortedBy { it.option?.start }
+    val online = result.assignments.filter { it.option != null && it.option?.kind != LIVE }
+    val lost = result.assignments.filter { it.option == null }
+    val row = PlanRowContext(titles, important, names, now, onRemove, onProgramme)
+
+    if (result.conflicts.isNotEmpty()) {
+        Notice(
+            stringResource(R.string.planner_conflicts, result.conflicts.size.toString()),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Spacing.L)
+                .testTag(PlannerTags.CONFLICTS),
+            warning = true,
+        )
+    }
+    Section(stringResource(R.string.planner_watch_tv), timed, PlannerTags.TV) { TvRow(it, row) }
+    Section(stringResource(R.string.planner_watch_online), online, PlannerTags.ONLINE) { OnlineRow(it, row) }
+    Section(stringResource(R.string.planner_lost), lost, PlannerTags.LOST) { LostRow(it, row) }
+    ShareCard(picks, result, onShare)
+    ClearButton(picks.size, onClear)
+}
+
+private const val LIVE = "live"
+
+private class PlanRowContext(
+    val titles: Map<Long, String>,
+    val important: Set<Long>,
+    val names: Map<String, String>,
+    val now: Instant,
+    val onRemove: (Long) -> Unit,
+    val onProgramme: (Long) -> Unit,
+)
+
+@Composable
+private fun Section(heading: String, items: List<ApiAssignment>, tag: String, row: @Composable (ApiAssignment) -> Unit) {
+    if (items.isEmpty()) return
+    Column(Modifier.testTag(tag)) {
+        Text(
+            heading.uppercaseForUi(),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .padding(horizontal = Spacing.L, vertical = Spacing.S)
+                .semantics { heading() },
+        )
+        items.forEach { row(it) }
+    }
+}
+
+/** A row of the plan (the website's `.plan-row`): when, what, why, and ✕ to remove the pick. */
+@Composable
+private fun PlanRow(a: ApiAssignment, ctx: PlanRowContext, onAir: Boolean = false, content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onAir) Modifier.background(OnAirRowBackground) else Modifier)
+            .hairlineBelow()
+            .testTag(PlannerTags.row(a.event)),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = Spacing.L, top = Spacing.M, bottom = Spacing.M),
+            verticalArrangement = Arrangement.spacedBy(Spacing.Xxs),
+        ) { content() }
+        val label = stringResource(R.string.planner_remove) + ": " + a.title
+        Box(
+            Modifier
+                .padding(end = Spacing.S, top = Spacing.Xs)
+                .size(48.dp)
+                .clickable(role = Role.Button) { ctx.onRemove(a.event) }
+                .semantics { contentDescription = label }
+                .testTag(PlannerTags.remove(a.event)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("✕", style = MaterialTheme.typography.titleMedium, color = StationColors.Steel)
+        }
+    }
+}
+
+@Composable
+private fun TvRow(a: ApiAssignment, ctx: PlanRowContext) {
+    val o = a.option ?: return
+    val start = o.start ?: return
+    val end = o.end ?: return
+    val lang = uiLanguage()
+    val onAir = !start.isAfter(ctx.now) && end.isAfter(ctx.now)
+    PlanRow(a, ctx, onAir) {
+        Text(
+            Formats.day(Formats.calendarDay(start), lang, Formats.calendarDay(ctx.now)) + " " + Formats.hm(start) + "–" + Formats.hm(end),
+            style = TimeText,
+            color = StationColors.TextMuted,
+        )
+        Title(a, o.event ?: a.event, ctx)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs), itemVerticalAlignment = Alignment.CenterVertically) {
+            o.channels.firstOrNull()?.let { Text(ctx.names[it] ?: it, style = MonoSmall, color = StationColors.TextMuted) }
+            if (onAir) OnAirLamp()
+            ReasonChip(a.reason)
+            if (a.event in ctx.important || a.important) InfoChip("★ " + stringResource(R.string.pick_important))
+        }
+        Why(a, ctx)
+    }
+}
+
+@Composable
+private fun OnlineRow(a: ApiAssignment, ctx: PlanRowContext) {
+    val o = a.option ?: return
+    val lang = uiLanguage()
+    PlanRow(a, ctx) {
+        Text(
+            if (o.certainty >= 1.0) stringResource(R.string.planner_now) else "~" + Math.round(o.certainty * 100) + " %",
+            style = TimeText,
+            color = StationColors.TextMuted,
+        )
+        Title(a, a.event, ctx)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs), itemVerticalAlignment = Alignment.CenterVertically) {
+            ReasonChip(a.reason)
+            if (a.event in ctx.important || a.important) InfoChip("★ " + stringResource(R.string.pick_important))
+        }
+        val from = o.availableFrom
+        if (o.certainty < 1.0 && from != null) {
+            Text(
+                stringResource(R.string.planner_expected, Formats.moment(from, lang, ctx.now)),
+                style = MaterialTheme.typography.bodySmall,
+                color = StationColors.TextMuted,
+            )
+        }
+        Why(a, ctx)
+    }
+}
+
+@Composable
+private fun LostRow(a: ApiAssignment, ctx: PlanRowContext) {
+    PlanRow(a, ctx) {
+        Text("–", style = TimeText, color = StationColors.Amber)
+        Title(a, a.event, ctx)
+        Text(stringResource(R.string.planner_lost_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        Why(a, ctx)
+    }
+}
+
+@Composable
+private fun Title(a: ApiAssignment, target: Long, ctx: PlanRowContext) {
+    Text(
+        a.title,
+        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        color = StationColors.Text,
+        modifier = Modifier.clickable(role = Role.Button) { ctx.onProgramme(target) },
+    )
+    if (a.subtitle.isNotEmpty()) Text(a.subtitle, style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
+}
+
+/** The website's reason chip: muted as picked, steel where the plan found another way, amber where none. */
+@Composable
+private fun ReasonChip(reason: String) {
+    val (text, tone) = when (reason) {
+        "as_selected" -> R.string.planner_reason_as_selected to ChipTone.Muted
+        "parallel" -> R.string.planner_reason_parallel to ChipTone.Muted
+        "rerun" -> R.string.planner_reason_rerun to ChipTone.Steel
+        "mediathek" -> R.string.planner_reason_mediathek to ChipTone.Steel
+        "mediathek_expected" -> R.string.planner_reason_mediathek_expected to ChipTone.Steel
+        else -> R.string.planner_reason_unplanned to ChipTone.Warning
+    }
+    InfoChip(stringResource(text), tone = tone)
+}
+
+/** Why the plan has it so: a busy time, the picks it gave way to, and live fallbacks (links to them). */
+@Composable
+private fun Why(a: ApiAssignment, ctx: PlanRowContext) {
+    val lang = uiLanguage()
+    val links = TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))
+    if (a.busy) Text(stringResource(R.string.planner_busy), style = MaterialTheme.typography.bodySmall, color = StationColors.Amber)
+    if (a.movedBy.isNotEmpty()) {
+        val lead = stringResource(R.string.planner_moved_by)
+        Text(
+            buildAnnotatedString {
+                append("$lead ")
+                a.movedBy.forEachIndexed { i, id ->
+                    if (i > 0) append(", ")
+                    withLink(LinkAnnotation.Clickable("moved_$id", links) { ctx.onProgramme(id) }) { append(ctx.titles[id] ?: "…") }
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = StationColors.Amber,
+        )
+    }
+    if (a.backups.isNotEmpty()) {
+        val lead = stringResource(R.string.planner_backups)
+        Text(
+            buildAnnotatedString {
+                append("$lead ")
+                a.backups.forEachIndexed { i, b ->
+                    if (i > 0) append("; ")
+                    backup(b, lang, ctx, links)
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = StationColors.TextMuted,
+        )
+    }
+}
+
+private fun androidx.compose.ui.text.AnnotatedString.Builder.backup(b: ApiPlanOption, lang: String, ctx: PlanRowContext, links: TextLinkStyles) {
+    val start = b.start ?: return
+    val id = b.event
+    val text = Formats.moment(start, lang, ctx.now)
+    if (id != null) withLink(LinkAnnotation.Clickable("backup_$id", links) { ctx.onProgramme(id) }) { append(text) } else append(text)
+    b.channels.firstOrNull()?.let { append(" " + (ctx.names[it] ?: it)) }
+}
+
+@Composable
+private fun ShareCard(picks: List<Pick>, result: ApiPlanResult, onShare: (String) -> Unit) {
+    val url = shareUrl(picks)
+    StationCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.L)
+            .testTag(PlannerTags.SHARE),
+    ) {
+        Text(
+            stringResource(R.string.planner_share).uppercaseForUi(),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(stringResource(R.string.planner_share_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        Text(url, style = MonoSmall, color = StationColors.Text, modifier = Modifier.testTag(PlannerTags.SHARE_LINK))
+        StationButton(stringResource(R.string.planner_share_button), { onShare(url) }, kind = ButtonKind.Secondary)
+        if (!result.optimal) {
+            Text(stringResource(R.string.planner_not_optimal), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        }
+    }
+}
+
+/** "Remove all picks", asked once more: there is no undo. */
+@Composable
+private fun ClearButton(count: Int, onClear: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    StationButton(
+        stringResource(R.string.planner_clear),
+        { asking = true },
+        Modifier
+            .padding(horizontal = Spacing.L)
+            .testTag(PlannerTags.CLEAR),
+        kind = ButtonKind.Secondary,
+    )
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.planner_clear_title, count.toString())) },
+            confirmButton = {
+                StationButton(
+                    stringResource(R.string.planner_clear_confirm),
+                    {
+                        asking = false
+                        onClear()
+                    },
+                    Modifier.testTag(PlannerTags.CLEAR_CONFIRM),
+                )
+            },
+            dismissButton = { StationButton(stringResource(R.string.planner_clear_cancel), { asking = false }, kind = ButtonKind.Ghost) },
+            containerColor = StationColors.Panel,
+            titleContentColor = StationColors.Text,
+        )
+    }
+}
+
+/** The system's share sheet for the planner link. */
+private fun share(context: Context, url: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+    val chooser = Intent.createChooser(send, null)
+    if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(chooser)
+    } catch (_: ActivityNotFoundException) {
+        // Nothing to share with.
+    }
+}
