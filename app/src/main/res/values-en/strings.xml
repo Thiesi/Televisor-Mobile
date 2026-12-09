@@ -50,4 +50,19 @@
     <string name="guide_grid_label">Programme grid, scrolls sideways</string>
     <string name="guide_nothing">There is no programme data for this day.</string>
     <string name="guide_channel_nothing">No programme data for this time.</string>
+
+    <string name="channel_eyebrow">Channel %1$s · %2$s</string>
+    <string name="channel_variants">Regional variants</string>
+    <string name="channel_back">Back</string>
+    <string name="filter_text">Title or episode, e.g. Tatort</string>
+    <string name="filter_text_label">Filter by title or episode</string>
+    <string name="filter_all_genres">All genres</string>
+    <string name="filter_leave_out">Leave out genres</string>
+    <string name="filter_unknown_note">A programme whose genre is unknown matches no genre.</string>
+    <plurals name="filter_count">
+        <item quantity="one">%1$d of %2$d programme matches</item>
+        <item quantity="other">%1$d of %2$d programmes match</item>
+    </plurals>
+    <string name="filter_none">No programme on this day matches the filter.</string>
+    <string name="filter_show_all">Show all</string>
 </resources>

@@ -12,6 +12,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object PlannerRoute
 @Serializable data object SettingsRoute
 
+/** One channel's day; [day] is the broadcast day as an epoch day. Opens on top of the current tab. */
+@Serializable data class ChannelRoute(val slug: String, val day: Long)
+
 /** The five main tabs, in the order the navigation shows them. */
 enum class Tab(val route: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Now(NowRoute, R.string.tab_now, R.drawable.ic_tab_now),

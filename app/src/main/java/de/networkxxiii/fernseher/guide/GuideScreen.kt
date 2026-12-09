@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.guide
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -66,7 +68,13 @@ object GuideTags {
 }
 
 @Composable
-fun GuideScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, vm: GuideViewModel = viewModel()) {
+fun GuideScreen(
+    status: DataStatus?,
+    now: Instant,
+    onRefresh: () -> Unit,
+    onChannel: (String, LocalDate) -> Unit = { _, _ -> },
+    vm: GuideViewModel = viewModel(),
+) {
     val day by vm.day.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
@@ -83,6 +91,7 @@ fun GuideScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, vm: Gu
         onRefresh = onRefresh,
         onDay = vm::show,
         onView = vm::show,
+        onChannel = onChannel,
     )
 }
 
@@ -99,6 +108,7 @@ fun GuideContent(
     onRefresh: () -> Unit,
     onDay: (LocalDate) -> Unit,
     onView: (GuideView) -> Unit,
+    onChannel: (String, LocalDate) -> Unit = { _, _ -> },
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -214,8 +224,8 @@ fun GuideContent(
                         )
                     }
                 }
-                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize())
-                else -> GuideList(day == today, channels, genres, now)
+                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize()) { onChannel(it, day) }
+                else -> GuideList(day == today, channels, genres, now) { onChannel(it, day) }
             }
         }
     }
@@ -226,7 +236,13 @@ fun GuideContent(
  * starts with the programme on air; programmes that have ended are left out.
  */
 @Composable
-private fun GuideList(isToday: Boolean, channels: List<ChannelDay>, genres: Map<String, Genre>, now: Instant) {
+private fun GuideList(
+    isToday: Boolean,
+    channels: List<ChannelDay>,
+    genres: Map<String, Genre>,
+    now: Instant,
+    onChannel: (String) -> Unit,
+) {
     LazyColumn(
         Modifier
             .fillMaxSize()
@@ -234,7 +250,7 @@ private fun GuideList(isToday: Boolean, channels: List<ChannelDay>, genres: Map<
     ) {
         for (c in channels) {
             val shown = if (isToday) c.programmes.filter { it.end.isAfter(now) } else c.programmes
-            item(key = "h-${c.channel.slug}") { ChannelHeading(c.channel) }
+            item(key = "h-${c.channel.slug}") { ChannelHeading(c.channel) { onChannel(c.channel.slug) } }
             if (shown.isEmpty()) {
                 item(key = "n-${c.channel.slug}") {
                     Text(
@@ -252,11 +268,12 @@ private fun GuideList(isToday: Boolean, channels: List<ChannelDay>, genres: Map<
 }
 
 @Composable
-private fun ChannelHeading(channel: LineupEntry) {
+private fun ChannelHeading(channel: LineupEntry, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .hairlineBelow()
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { heading() }
             .testTag(GuideTags.channel(channel.slug))
             .padding(start = Spacing.L, end = Spacing.L, top = Spacing.Xl, bottom = Spacing.S),

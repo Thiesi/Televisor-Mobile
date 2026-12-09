@@ -57,4 +57,20 @@
     <string name="guide_grid_label">Programmraster, seitlich scrollbar</string>
     <string name="guide_nothing">Für diesen Tag gibt es keine Programmdaten.</string>
     <string name="guide_channel_nothing">Keine Programmdaten für diese Zeit.</string>
+
+    <!-- Channel page -->
+    <string name="channel_eyebrow">Sender %1$s · %2$s</string>
+    <string name="channel_variants">Regionalausgaben</string>
+    <string name="channel_back">Zurück</string>
+    <string name="filter_text">Titel oder Episode, z. B. Tatort</string>
+    <string name="filter_text_label">Filtern nach Titel oder Episode</string>
+    <string name="filter_all_genres">Alle Genres</string>
+    <string name="filter_leave_out">Genres auslassen</string>
+    <string name="filter_unknown_note">Sendungen mit unbekanntem Genre passen zu keinem Genre.</string>
+    <plurals name="filter_count">
+        <item quantity="one">%1$d von %2$d Sendung passt</item>
+        <item quantity="other">%1$d von %2$d Sendungen passen</item>
+    </plurals>
+    <string name="filter_none">Keine Sendung an diesem Tag passt zum Filter.</string>
+    <string name="filter_show_all">Alle zeigen</string>
 </resources>

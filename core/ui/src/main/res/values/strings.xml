@@ -8,4 +8,6 @@
     <string name="genre_left_out">ausgelassen</string>
     <!-- The language of these strings, for upper-casing labels (lamp, buttons). Not shown. -->
     <string name="ui_locale">de</string>
+    <!-- The button that empties a text field. -->
+    <string name="field_clear">Leeren</string>
 </resources>

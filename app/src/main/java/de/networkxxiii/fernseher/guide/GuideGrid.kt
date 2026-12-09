@@ -2,6 +2,7 @@ package de.networkxxiii.fernseher.guide
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.gestures.Orientation
@@ -48,6 +49,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -154,6 +156,7 @@ fun GuideGrid(
     now: Instant,
     scroll: GridScroll,
     modifier: Modifier = Modifier,
+    onChannel: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val minutePx = with(density) { MinuteWidth.toPx() }
@@ -208,7 +211,7 @@ fun GuideGrid(
                                 GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s))
                             }
                         }
-                        ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight())
+                        ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight()) { onChannel(row.channel.slug) }
                     }
                 }
             }
@@ -278,10 +281,11 @@ private fun Ruler(dayStart: Instant, dayMinutes: Long, minutePx: Float, channelP
 }
 
 @Composable
-private fun ChannelLabel(channel: LineupEntry, modifier: Modifier) {
+private fun ChannelLabel(channel: LineupEntry, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier
             .background(StationColors.BackgroundRaised)
+            .clickable(role = Role.Button, onClick = onClick)
             .drawBehind {
                 val w = 1.dp.toPx()
                 drawLine(StationColors.Line, Offset(size.width - w / 2, 0f), Offset(size.width - w / 2, size.height), w)

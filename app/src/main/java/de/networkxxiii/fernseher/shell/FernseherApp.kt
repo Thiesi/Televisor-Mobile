@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
@@ -22,14 +25,14 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
 import de.networkxxiii.fernseher.core.ui.StationColors
@@ -53,10 +56,11 @@ fun FernseherApp(
         onStopOrDispose { }
     }
     val screens: @Composable () -> Unit = { Screens(navController, status, now, data::refresh) }
+    // The current tab follows the tab screens; a channel or programme page opened from a tab belongs
+    // to it, and the tab keeps that stack when the user switches away and back.
     val entry by navController.currentBackStackEntryAsState()
-    val current = Tab.entries.firstOrNull { tab ->
-        entry?.destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
-    } ?: Tab.Now
+    var current by rememberSaveable { mutableStateOf(Tab.Now) }
+    Tab.entries.firstOrNull { tab -> entry?.destination?.hasRoute(tab.route::class) == true }?.let { current = it }
     val select: (Tab) -> Unit = { tab ->
         navController.navigate(tab.route) {
             // Android's tab pattern: each tab keeps its own stack; Back from another tab returns to Now,
@@ -103,7 +107,10 @@ fun FernseherApp(
 private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit) {
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
         composable<NowRoute> { NowScreen(status, now, onRefresh) }
-        composable<GuideRoute> { GuideScreen(status, now, onRefresh) }
+        composable<GuideRoute> {
+            GuideScreen(status, now, onRefresh, onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) })
+        }
+        composable<ChannelRoute> { ChannelScreen(status, now, onBack = { navController.popBackStack() }) }
         composable<SearchRoute> { PlaceholderScreen(Tab.Search, status, now, onRefresh) }
         composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
         composable<SettingsRoute> { PlaceholderScreen(Tab.Settings, status, now, onRefresh) }

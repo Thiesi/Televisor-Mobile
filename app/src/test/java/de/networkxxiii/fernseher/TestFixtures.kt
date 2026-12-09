@@ -7,6 +7,7 @@ import de.networkxxiii.fernseher.core.data.DayRow
 import de.networkxxiii.fernseher.core.data.GenreRow
 import de.networkxxiii.fernseher.core.data.ProgrammeRow
 import de.networkxxiii.fernseher.core.data.VariantRow
+import java.time.Instant
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
@@ -17,14 +18,16 @@ import java.time.ZonedDateTime
 object TestFixtures {
     private val day = TestDataRule.NOW.let(BroadcastDay::of)
 
-    private fun at(hhmm: String): Long =
-        ZonedDateTime.of(day, LocalTime.parse(hhmm), BroadcastDay.BERLIN).toInstant().epochSecond
+    /** A time on the fixture's day, Berlin time. */
+    fun at(hhmm: String): Instant = ZonedDateTime.of(day, LocalTime.parse(hhmm), BroadcastDay.BERLIN).toInstant()
+
+    private fun s(hhmm: String): Long = at(hhmm).epochSecond
 
     private var nextId = 1L
 
     private fun p(channel: String, from: String, to: String, title: String, genre: String?, subtitle: String = "") =
         ProgrammeRow(
-            id = nextId++, day = day.toEpochDay(), channel = channel, start = at(from), end = at(to),
+            id = nextId++, day = day.toEpochDay(), channel = channel, start = s(from), end = s(to),
             title = title, subtitle = subtitle, description = "", genre = genre, flags = "subtitles",
             minAge = null, mediathek = false, group = null,
         )
