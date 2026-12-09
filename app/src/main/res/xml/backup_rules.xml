@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 8–11: nothing is backed up until backup is decided with the settings (M2.8). -->
+<!-- Android 8–11: only the settings (line-up and hidden genres) are backed up. The programme cache is
+     refilled by the next sync; a sign-in token (M4) must never be backed up. -->
 <full-backup-content>
-    <exclude domain="root" path="." />
-    <exclude domain="file" path="." />
-    <exclude domain="database" path="." />
-    <exclude domain="sharedpref" path="." />
-    <exclude domain="external" path="." />
+    <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

@@ -36,6 +36,7 @@ import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
 import de.networkxxiii.fernseher.search.SearchScreen
+import de.networkxxiii.fernseher.settings.SettingsScreen
 import de.networkxxiii.fernseher.programme.ProgrammeScreen
 import de.networkxxiii.fernseher.core.ui.StationColors
 import java.time.Instant
@@ -57,7 +58,6 @@ fun FernseherApp(
         data.syncIfDue()
         onStopOrDispose { }
     }
-    val screens: @Composable () -> Unit = { Screens(navController, status, now, data::refresh) }
     // The current tab follows the tab screens; a channel or programme page opened from a tab belongs
     // to it, and the tab keeps that stack when the user switches away and back.
     val entry by navController.currentBackStackEntryAsState()
@@ -72,6 +72,7 @@ fun FernseherApp(
             restoreState = true
         }
     }
+    val screens: @Composable () -> Unit = { Screens(navController, status, now, data::refresh, select) }
 
     BoxWithConstraints(
         Modifier
@@ -106,7 +107,8 @@ fun FernseherApp(
 }
 
 @Composable
-private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit) {
+private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit, onTab: (Tab) -> Unit) {
+    val toSettings = { onTab(Tab.Settings) }
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
         composable<NowRoute> { NowScreen(status, now, onRefresh, onProgramme = { navController.navigate(ProgrammeRoute(it)) }) }
         composable<GuideRoute> {
@@ -117,7 +119,12 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
             )
         }
         composable<ChannelRoute> {
-            ChannelScreen(status, now, onBack = { navController.popBackStack() }, onProgramme = { navController.navigate(ProgrammeRoute(it)) })
+            ChannelScreen(
+                status, now,
+                onBack = { navController.popBackStack() },
+                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onSettings = toSettings,
+            )
         }
         composable<ProgrammeRoute> {
             ProgrammeScreen(
@@ -127,8 +134,8 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
             )
         }
-        composable<SearchRoute> { SearchScreen(status, now, onProgramme = { navController.navigate(ProgrammeRoute(it)) }) }
+        composable<SearchRoute> { SearchScreen(status, now, onProgramme = { navController.navigate(ProgrammeRoute(it)) }, onSettings = toSettings) }
         composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
-        composable<SettingsRoute> { PlaceholderScreen(Tab.Settings, status, now, onRefresh) }
+        composable<SettingsRoute> { SettingsScreen(status, now, onSync = onRefresh) }
     }
 }

@@ -76,15 +76,6 @@ fun PlaceholderScreen(tab: Tab, status: DataStatus?, now: Instant, onRefresh: ()
             )
             if (refreshable) StaleNotice(status, now)
             Notice(stringResource(R.string.screen_being_built), Modifier.fillMaxWidth())
-            if (tab == Tab.Settings) {
-                DataSection(status, now, onSync = onRefresh, modifier = Modifier.padding(top = Spacing.L))
-                Text(
-                    stringResource(R.string.tagline),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = Spacing.L),
-                )
-                Text(stringResource(R.string.network_name), style = MonoSmall, color = StationColors.TextMuted)
-            }
         }
     }
 }

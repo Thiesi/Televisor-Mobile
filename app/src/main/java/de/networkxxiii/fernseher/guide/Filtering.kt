@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
@@ -44,6 +45,9 @@ data class Filter(val chosen: Set<String> = emptySet(), val leftOut: Set<String>
 
     fun choose(code: String, on: Boolean) = copy(chosen = if (on) chosen + code else chosen - code, leftOut = leftOut - code)
     fun leaveOut(code: String, on: Boolean) = copy(leftOut = if (on) leftOut + code else leftOut - code, chosen = chosen - code)
+
+    /** Without hidden genres: those can be neither chosen nor left out. */
+    fun withoutHidden(hidden: Set<String>) = if (hidden.isEmpty()) this else copy(chosen = chosen - hidden, leftOut = leftOut - hidden)
 }
 
 /** The test tags of one view's filter panel. */
@@ -135,5 +139,20 @@ fun FilterPanel(filter: Filter, genres: List<Genre>, onFilter: (Filter) -> Unit,
                 }
             }
         }
+    }
+}
+
+/** The website's note under the filters: how many programmes hidden genres left out, and where to change that. */
+@Composable
+fun HiddenNote(count: Int, hidden: Set<String>, genres: List<Genre>, onChange: () -> Unit, modifier: Modifier = Modifier) {
+    if (count <= 0) return
+    val names = genres.filter { it.code in hidden }.joinToString(", ") { it.label }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+        Text(
+            pluralStringResource(R.plurals.hidden_note, count, count, names),
+            style = MaterialTheme.typography.bodySmall,
+            color = StationColors.TextMuted,
+        )
+        StationButton(stringResource(R.string.hidden_change), onClick = onChange, kind = ButtonKind.Ghost)
     }
 }

@@ -1,9 +1,11 @@
 package de.networkxxiii.fernseher.shell
 
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -41,6 +43,7 @@ class DataScreenshotTest {
     fun settingsSection() {
         compose.setContent { FernseherTheme { FernseherApp() } }
         compose.onNodeWithTag(Tab.Settings.navTag).performClick()
+        compose.onNodeWithTag(Tab.Settings.screenTag).performScrollToNode(hasTestTag(DataTags.SECTION))
         compose.onRoot().captureRoboImage("src/test/screenshots/data-settings.png", roborazziOptions = options)
     }
 }

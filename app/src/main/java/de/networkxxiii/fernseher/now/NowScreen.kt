@@ -41,7 +41,6 @@ import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Genre
-import de.networkxxiii.fernseher.core.data.Lineup
 import de.networkxxiii.fernseher.core.data.LineupEntry
 import de.networkxxiii.fernseher.core.data.NowAndNext
 import de.networkxxiii.fernseher.core.data.Programme
@@ -70,7 +69,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 object NowTags {
@@ -87,7 +85,9 @@ class NowViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Null until the cache has been read; empty when it holds no channels. */
     val lineup: StateFlow<List<LineupEntry>?> =
-        data.guide.channels.map(Lineup::default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        data.lineup.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
     val programmes: StateFlow<List<Programme>> = window
         .flatMapLatest { from -> data.guide.programmes(from, from.plus(WINDOW)) }
@@ -118,10 +118,11 @@ fun NowScreen(
     LaunchedEffect(now) { vm.follow(now) }
     val lineup by vm.lineup.collectAsStateWithLifecycle()
     val programmes by vm.programmes.collectAsStateWithLifecycle()
+    val hidden by vm.hidden.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
-    val rows = remember(lineup, programmes, now) { lineup?.let { nowAndNext(it, programmes, now) } }
+    val rows = remember(lineup, programmes, now, hidden) { lineup?.let { nowAndNext(it, programmes, now, hidden) } }
     NowContent(rows, genres.associateBy { it.code }, status, now, onRefresh, onProgramme)
 }
 
@@ -185,7 +186,7 @@ fun NowContent(
             }
             when {
                 rows == null -> Unit // the cache is being read
-                rows.isEmpty() || rows.all { it.current == null && it.next == null } -> item(key = "empty") {
+                rows.isEmpty() || rows.all { it.current == null && it.next == null && !it.hiddenNow } -> item(key = "empty") {
                     if (!syncing) {
                         TestCard(
                             stringResource(R.string.now_nothing),
@@ -230,7 +231,11 @@ private fun NowRow(row: NowAndNext, genres: Map<String, Genre>, now: Instant, on
             Text(row.channel.name, style = MonoSmall, color = StationColors.Text)
         }
         if (current == null) {
-            Text(stringResource(R.string.now_gap), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
+            Text(
+                stringResource(if (row.hiddenNow) R.string.now_hidden else R.string.now_gap),
+                style = MaterialTheme.typography.bodyMedium,
+                color = StationColors.TextMuted,
+            )
         } else {
             // At large font sizes the pieces wrap as a whole, never inside "noch 15 Min.".
             FlowRow(

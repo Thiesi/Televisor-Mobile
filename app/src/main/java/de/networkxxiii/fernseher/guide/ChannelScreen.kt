@@ -87,6 +87,7 @@ object ChannelTags {
     const val EMPTY = "channel_empty"
     const val NO_MATCH = "channel_no_match"
     const val COUNT = "channel_count"
+    const val HIDDEN = "channel_hidden"
     const val FILTER_TEXT = "channel_filter_text"
     const val LEAVE_OUT = "channel_leave_out"
     const val BACK = "channel_back"
@@ -107,6 +108,8 @@ data class ChannelDayView(
     val matching: Int,
     /** Programmes and, without a filter, the gaps in the data. */
     val items: List<DayItem>,
+    /** The day's programmes left out because their genre is hidden. */
+    val gone: Int = 0,
 )
 
 /**
@@ -124,16 +127,18 @@ fun channelDay(
 ): ChannelDayView {
     val ofChannel = dayProgrammes.filter { it.channel == slug }.sortedBy { it.start }
     val shown = ofChannel.filterNot { Filters.hidden(it, hidden) }
-    val words = filter.words
-    val passing = shown.filter { Filters.passes(it, filter.chosen, filter.leftOut) && Filters.matches(it, words) }
-    val items = if (!filter.active && ofChannel.isNotEmpty() && dataEnd != null) {
+    // A hidden genre can be neither chosen nor left out (the website drops it from both).
+    val f = filter.withoutHidden(hidden)
+    val words = f.words
+    val passing = shown.filter { Filters.passes(it, f.chosen, f.leftOut) && Filters.matches(it, words) }
+    val items = if (!f.active && ofChannel.isNotEmpty() && dataEnd != null) {
         val end = BroadcastDay.end(day).let { if (dataEnd.isBefore(it)) dataEnd else it }
         val keep = passing.map { it.id }.toSet()
         withGaps(ofChannel, BroadcastDay.start(day), end).filter { it !is DayItem.Show || it.programme.id in keep }
     } else {
         passing.map(DayItem::Show)
     }
-    return ChannelDayView(shown.size, passing.size, items)
+    return ChannelDayView(shown.size, passing.size, items, ofChannel.size - shown.size)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -152,13 +157,15 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
         list.firstOrNull { c -> c.variants.any { it.slug == s } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
+
     /** Null until the cache has been read. */
     val view: StateFlow<ChannelDayView?> = day
         .flatMapLatest { d -> data.guide.programmes(BroadcastDay.start(d), BroadcastDay.end(d)) }
         .let { programmes ->
-            combine(programmes, slug, day, filter) { list, s, d, f ->
+            combine(programmes, slug, day, filter, hidden) { list, s, d, f, h ->
                 // The end of the data: the website takes the last programme it holds.
-                channelDay(list, s, d, list.maxOfOrNull { it.end }, f)
+                channelDay(list, s, d, list.maxOfOrNull { it.end }, f, h)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -187,6 +194,7 @@ fun ChannelScreen(
     now: Instant,
     onBack: () -> Unit,
     onProgramme: (Long) -> Unit = {},
+    onSettings: () -> Unit = {},
     vm: ChannelViewModel = viewModel(),
 ) {
     val slug by vm.slug.collectAsStateWithLifecycle()
@@ -194,12 +202,14 @@ fun ChannelScreen(
     val filter by vm.filter.collectAsStateWithLifecycle()
     val channel by vm.channel.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
+    val hidden by vm.hidden.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     ChannelContent(
         slug, day, channel, view, filter, genres, status, now,
         onBack = onBack, onDay = vm::show, onVariant = vm::showVariant, onFilter = vm::filter, onProgramme = onProgramme,
+        hidden = hidden, onSettings = onSettings,
     )
 }
 
@@ -219,13 +229,16 @@ fun ChannelContent(
     onVariant: (String) -> Unit,
     onFilter: (Filter) -> Unit,
     onProgramme: (Long) -> Unit = {},
+    hidden: Set<String> = emptySet(),
+    onSettings: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
     val days = status?.days.orEmpty()
     val byCode = remember(genres) { genres.associateBy { it.code } }
     val name = channel?.variants?.firstOrNull { it.slug == slug }?.name ?: channel?.name ?: slug
-    val filterable = genres.filter { it.filter }
+    val filterable = genres.filter { it.filter && it.code !in hidden }
+    val shownFilter = filter.withoutHidden(hidden)
 
     LazyColumn(
         Modifier
@@ -302,8 +315,11 @@ fun ChannelContent(
                 )
                 StaleNotice(status, now)
                 if (view != null && view.all > 0) {
-                    FilterPanel(filter, filterable, onFilter, ChannelTags.FILTER)
-                    if (filter.active) {
+                    FilterPanel(shownFilter, filterable, onFilter, ChannelTags.FILTER)
+                }
+                if (view != null) HiddenNote(view.gone, hidden, genres, onSettings, Modifier.testTag(ChannelTags.HIDDEN))
+                if (view != null && view.all > 0) {
+                    if (shownFilter.active) {
                         Text(
                             pluralStringResource(R.plurals.filter_count, view.all, view.matching, view.all),
                             style = MaterialTheme.typography.bodySmall,
@@ -330,7 +346,8 @@ fun ChannelContent(
                     is DayItem.Gap -> GapRow(item)
                 }
             }
-            filter.active && view.all > 0 -> item(key = "no-match") {
+            view.gone > 0 && view.all == 0 -> Unit // all of the day is hidden: the note says so
+            shownFilter.active && view.all > 0 -> item(key = "no-match") {
                 Column(
                     Modifier
                         .padding(horizontal = Spacing.L, vertical = Spacing.M)

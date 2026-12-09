@@ -28,6 +28,7 @@
 
     <string name="now_nothing">There is no programme data for this time.</string>
     <string name="now_gap">No programme data</string>
+    <string name="now_hidden">Hidden genre</string>
     <string name="now_next">Next</string>
     <plurals name="now_minutes_left">
         <item quantity="one">%1$d min left</item>
@@ -107,4 +108,20 @@
         <item quantity="other">only the first %1$d are shown; narrow it down with the filters</item>
     </plurals>
     <string name="search_none">Nothing matches the filter in this period.</string>
+    <plurals name="hidden_note">
+        <item quantity="one">%1$d programme of hidden genres (%2$s) is left out.</item>
+        <item quantity="other">%1$d programmes of hidden genres (%2$s) are left out.</item>
+    </plurals>
+    <string name="hidden_change">Change</string>
+    <string name="settings_lead">Order, show or hide channels and choose the regional programme. The guide, search and planner follow these settings. They are kept on this device.</string>
+    <string name="settings_hide_genres">Hide genres</string>
+    <string name="settings_hide_genres_note">Programmes of a hidden genre are left out of the lists and leave an empty gap in the grid. A programme whose genre is unknown is always shown, so hiding is only as complete as the broadcasters’ genre data.</string>
+    <string name="settings_show_all_genres">Show all genres</string>
+    <string name="settings_channels">Channels</string>
+    <string name="settings_reset_lineup">Back to the default order</string>
+    <string name="settings_show">Show %1$s</string>
+    <string name="settings_up">Move %1$s up</string>
+    <string name="settings_down">Move %1$s down</string>
+    <string name="settings_variant">Regional programme of %1$s</string>
+    <string name="settings_variant_chosen">chosen</string>
 </resources>

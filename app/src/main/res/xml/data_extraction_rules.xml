@@ -1,18 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Nothing is backed up or transferred until backup is decided with the settings (M2.8). -->
+<!-- Android 12+: only the settings (line-up and hidden genres) are backed up or moved to a new device.
+     The programme cache is refilled by the next sync; a sign-in token (M4) must never be included. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+        <include domain="sharedpref" path="settings.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+        <include domain="sharedpref" path="settings.xml" />
     </device-transfer>
 </data-extraction-rules>

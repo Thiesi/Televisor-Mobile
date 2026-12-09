@@ -53,12 +53,13 @@ object Search {
         var gone = 0
         for (s in prepared) {
             val p = s.programme
-            if (!p.end.isAfter(now)) continue
+            if (!p.end.isAfter(now) || !Filters.matches(s.haystack, words)) continue
+            // As on the website, the note counts hidden programmes among the text matches.
             if (Filters.hidden(p, hidden)) {
                 gone++
                 continue
             }
-            if (!Filters.passes(p, chosen, leftOut) || !Filters.matches(s.haystack, words)) continue
+            if (!Filters.passes(p, chosen - hidden, leftOut - hidden)) continue
             if (matching++ < cap) out += p
         }
         return SearchResult(out, matching, gone)

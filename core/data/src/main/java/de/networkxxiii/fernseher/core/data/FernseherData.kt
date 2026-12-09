@@ -15,6 +15,8 @@ import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import okhttp3.OkHttpClient
 
 /**
@@ -26,10 +28,17 @@ class FernseherData(
     val database: CacheDatabase,
     val api: FernseherApi,
     val clock: Clock = Clock.systemUTC(),
+    val settings: Settings = Settings(),
 ) {
     val syncer = Syncer(api, database, clock)
 
     val guide = GuideRepository(database, syncer)
+
+    /** The shown channels in the person's order, with their variants (the default line-up until changed). */
+    val lineup: Flow<List<LineupEntry>> = combine(guide.channels, settings.lineupSpec, Lineup::personal)
+
+    /** Every channel as shown or hidden, for the settings. */
+    val lineupRows: Flow<List<LineupRow>> = combine(guide.channels, settings.lineupSpec, Lineup::arrange)
 
     companion object {
         @Volatile private var instance: FernseherData? = null
@@ -52,6 +61,7 @@ class FernseherData(
                 OkHttpClient.Builder().callTimeout(Duration.ofSeconds(30)).build(),
                 userAgent = "Fernseher-Android/${versionName(context)}",
             ),
+            settings = Settings(context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)),
         )
 
         private fun versionName(context: Context): String =

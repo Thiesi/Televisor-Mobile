@@ -4,11 +4,11 @@
     <!-- The programme data comes from Fernseher's API. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Backup is decided with the settings in M2.8: line-up and picks are worth restoring, the
-         sign-in token never is. Until then nothing is backed up. -->
+    <!-- Backup holds only the settings (line-up, hidden genres; picks join them later); the sign-in
+         token never. The rules files name the one file included. -->
     <application
         android:name=".FernseherApplication"
-        android:allowBackup="false"
+        android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"

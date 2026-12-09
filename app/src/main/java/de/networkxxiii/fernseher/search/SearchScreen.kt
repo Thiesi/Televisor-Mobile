@@ -31,7 +31,6 @@ import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Genre
-import de.networkxxiii.fernseher.core.data.Lineup
 import de.networkxxiii.fernseher.core.data.Programme
 import de.networkxxiii.fernseher.core.data.Search
 import de.networkxxiii.fernseher.core.data.SearchResult
@@ -45,6 +44,7 @@ import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.Filter
 import de.networkxxiii.fernseher.guide.FilterPanel
 import de.networkxxiii.fernseher.guide.FilterTags
+import de.networkxxiii.fernseher.guide.HiddenNote
 import de.networkxxiii.fernseher.guide.ProgrammeItem
 import de.networkxxiii.fernseher.guide.filterFlow
 import de.networkxxiii.fernseher.guide.hairlineBelow
@@ -69,6 +69,7 @@ object SearchTags {
     const val COUNT = "search_count"
     const val NO_MATCH = "search_no_match"
     const val EMPTY = "search_empty"
+    const val HIDDEN = "search_hidden"
     val FILTER = FilterTags("search")
     fun day(d: LocalDate) = "search_day_${d.toEpochDay()}"
 }
@@ -80,7 +81,9 @@ class SearchViewModel(app: Application, private val handle: SavedStateHandle) : 
 
     val filter: StateFlow<Filter> = handle.filterFlow().stateIn(viewModelScope, SharingStarted.Eagerly, Filter())
 
-    private val lineup = data.guide.channels.map(Lineup::default)
+    private val lineup = data.lineup
+
+    val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
     /** Variant slug to its name (the website labels hits with the variant's own name). */
     val names: StateFlow<Map<String, String>> = lineup.map { l -> l.flatMap { it.variants }.associate { it.slug to it.name } }
@@ -89,8 +92,8 @@ class SearchViewModel(app: Application, private val handle: SavedStateHandle) : 
     private val prepared = combine(data.guide.upcoming(now.value), lineup, Search::prepare).flowOn(Dispatchers.Default)
 
     /** Null until the cache has been read. */
-    val result: StateFlow<SearchResult?> = combine(prepared, filter, now) { s, f, t ->
-        Search.everything(s, t, f.chosen, f.leftOut, f.words)
+    val result: StateFlow<SearchResult?> = combine(prepared, filter, now, hidden) { s, f, t, h ->
+        Search.everything(s, t, f.chosen, f.leftOut, f.words, h)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -109,16 +112,18 @@ fun SearchScreen(
     status: DataStatus?,
     now: Instant,
     onProgramme: (Long) -> Unit = {},
+    onSettings: () -> Unit = {},
     vm: SearchViewModel = viewModel(),
 ) {
     LaunchedEffect(now) { vm.follow(now) }
     val filter by vm.filter.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
     val names by vm.names.collectAsStateWithLifecycle()
+    val hidden by vm.hidden.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
-    SearchContent(filter, result, names, genres, status, now, onFilter = vm::filter, onProgramme = onProgramme)
+    SearchContent(filter, result, names, genres, status, now, onFilter = vm::filter, onProgramme = onProgramme, hidden = hidden, onSettings = onSettings)
 }
 
 /**
@@ -135,8 +140,11 @@ fun SearchContent(
     now: Instant,
     onFilter: (Filter) -> Unit,
     onProgramme: (Long) -> Unit = {},
+    hidden: Set<String> = emptySet(),
+    onSettings: () -> Unit = {},
 ) {
     val lang = uiLanguage()
+    val shownFilter = filter.withoutHidden(hidden)
     val today = BroadcastDay.of(now)
     val byCode = remember(genres) { genres.associateBy { it.code } }
     val byDay = remember(result) { result?.programmes.orEmpty().groupBy { BroadcastDay.of(it.start) } }
@@ -163,7 +171,8 @@ fun SearchContent(
                     modifier = Modifier.semantics { heading() },
                 )
                 StaleNotice(status, now)
-                FilterPanel(filter, genres.filter { it.filter }, onFilter, SearchTags.FILTER)
+                FilterPanel(shownFilter, genres.filter { it.filter && it.code !in hidden }, onFilter, SearchTags.FILTER)
+                if (result != null) HiddenNote(result.hidden, hidden, genres, onSettings, Modifier.testTag(SearchTags.HIDDEN))
                 if (result != null && result.matching > 0) {
                     val shown = result.programmes.size
                     Text(
@@ -184,7 +193,7 @@ fun SearchContent(
                     ProgrammeItem(p, byCode[p.genre], now, channel = names[p.channel] ?: p.channel) { onProgramme(p.id) }
                 }
             }
-            filter.active -> item(key = "no-match") {
+            shownFilter.active -> item(key = "no-match") {
                 Column(
                     Modifier
                         .padding(horizontal = Spacing.L, vertical = Spacing.M)
@@ -195,6 +204,7 @@ fun SearchContent(
                     StationButton(stringResource(R.string.filter_show_all), onClick = { onFilter(Filter()) }, kind = ButtonKind.Secondary)
                 }
             }
+            result.hidden > 0 -> Unit // everything is of hidden genres: the note says so
             status?.syncing != true -> item(key = "empty") {
                 TestCard(
                     stringResource(R.string.now_nothing),

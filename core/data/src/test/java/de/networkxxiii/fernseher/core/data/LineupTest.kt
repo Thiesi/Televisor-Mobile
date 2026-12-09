@@ -60,4 +60,65 @@ class LineupTest {
         assertEquals(2L, rows[0].current?.id)
         assertNull(rows[0].next)
     }
+
+    // The website's tests (tests/test_lineup.py), with the same channels.
+    private val site = listOf(
+        Channel("das-erste", 1, "Das Erste", listOf(Variant("das-erste", "Das Erste"))),
+        Channel("zdf", 2, "ZDF", listOf(Variant("zdf", "ZDF"))),
+        Channel("ndr-fs-hh", 3, "NDR", listOf(Variant("ndr-fs-hh", "NDR Hamburg"), Variant("ndr-fs-nds", "NDR Niedersachsen"))),
+        Channel("br-fernsehen-sued", 4, "BR Fernsehen", listOf(Variant("br-fernsehen-sued", "BR Süd"))),
+        Channel("kika", 5, "KiKA", listOf(Variant("kika", "KiKA"))),
+        Channel("neu-tv", 6, "Neu TV", listOf(Variant("neu-tv", "Neu TV"))),
+    )
+
+    @Test
+    fun specRoundTripAndJunk() {
+        val items = listOf("zdf" to false, "ndr-fs-nds" to false, "kika" to true)
+        assertEquals(items, Lineup.parseSpec(Lineup.encodeSpec(items)))
+        assertEquals(listOf("zdf" to false, "kika" to true), Lineup.parseSpec("zdf..!kika.<script>.a b"))
+        assertEquals(emptyList<Pair<String, Boolean>>(), Lineup.parseSpec(""))
+    }
+
+    @Test
+    fun personalOrderHidingAndVariants() {
+        val shown = Lineup.personal(site, "zdf.ndr-fs-nds.!das-erste.zdf.unknown")
+        assertEquals(listOf("zdf", "ndr-fs-nds", "br-fernsehen-sued", "kika", "neu-tv"), shown.map { it.slug })
+        assertEquals(listOf(1, 2, 3, 4, 5), shown.map { it.number })
+        assertEquals(listOf("ndr-fs-nds", "ndr-fs-hh"), shown[1].variants.map { it.slug })
+        assertEquals("ndr-fs-hh", shown[1].key)
+        assertEquals("NDR Niedersachsen", shown[1].name)
+        val rows = Lineup.arrange(site, "zdf.!das-erste")
+        assertEquals(listOf("zdf" to false, "das-erste" to true, "ndr-fs-hh" to false), rows.take(3).map { it.entry.key to it.hidden })
+        assertEquals(Lineup.default(site), Lineup.personal(site, ""))
+    }
+
+    @Test
+    fun settingsOperationsAsOnTheWebsite() {
+        var rows = Lineup.arrange(site, "")
+        rows = Lineup.move(rows, "zdf", up = true)
+        assertEquals("zdf.das-erste.ndr-fs-hh.br-fernsehen-sued.kika.neu-tv", Lineup.specOf(site, rows))
+        rows = Lineup.move(rows, "zdf", up = true) // already first
+        rows = Lineup.useVariant(rows, "ndr-fs-hh", "ndr-fs-nds")
+        rows = Lineup.show(rows, "kika", shown = false)
+        assertEquals("zdf.das-erste.ndr-fs-nds.br-fernsehen-sued.!kika.neu-tv", Lineup.specOf(site, rows))
+        // At least one channel stays shown.
+        var one = Lineup.arrange(site, "")
+        site.drop(1).forEach { one = Lineup.show(one, it.key, shown = false) }
+        assertEquals(one, Lineup.show(one, "das-erste", shown = false))
+        // Back to the default order and variants: the empty spec.
+        assertEquals("", Lineup.specOf(site, Lineup.arrange(site, "")))
+    }
+
+    @Test
+    fun hiddenGenresDropOutOfNowAndNext() {
+        val g = { id: Long, from: String, to: String, genre: String? ->
+            p(id, "das-erste", from, to).copy(genre = genre)
+        }
+        val list = listOf(g(1, "18:45", "19:15", "sports"), g(2, "19:15", "19:30", "sports"), g(3, "19:30", "20:00", null))
+        val row = nowAndNext(Lineup.default(channels).take(1), list, now, hidden = setOf("sports")).single()
+        assertNull(row.current)
+        assertEquals(true, row.hiddenNow)
+        // The unknown genre is never hidden.
+        assertEquals(3L, row.next?.id)
+    }
 }

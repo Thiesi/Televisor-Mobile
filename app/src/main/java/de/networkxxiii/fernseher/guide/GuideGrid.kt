@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import de.networkxxiii.fernseher.R
 import de.networkxxiii.fernseher.core.data.BroadcastDay
+import de.networkxxiii.fernseher.core.data.Filters
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Genre
 import de.networkxxiii.fernseher.core.data.LineupEntry
@@ -156,6 +158,7 @@ fun GuideGrid(
     now: Instant,
     scroll: GridScroll,
     modifier: Modifier = Modifier,
+    hidden: Set<String> = emptySet(),
     onChannel: (String) -> Unit = {},
     onProgramme: (Long) -> Unit = {},
 ) {
@@ -209,7 +212,11 @@ fun GuideGrid(
                                 val end = x(p.end)
                                 if (end < from || start > to) continue
                                 val s = Span(start, end - start)
-                                GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s).clickable { onProgramme(p.id) })
+                                if (Filters.hidden(p, hidden)) {
+                                    HiddenCell(Modifier.layoutId(s))
+                                } else {
+                                    GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s).clickable { onProgramme(p.id) })
+                                }
                             }
                         }
                         ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight()) { onChannel(row.channel.slug) }
@@ -314,6 +321,17 @@ private fun ChannelLabel(channel: LineupEntry, modifier: Modifier, onClick: () -
  * and Mediathek chip in cells of 25 minutes or more. Its text stays in view while the cell is partly
  * scrolled off to the left.
  */
+/** A programme of a hidden genre leaves a gap (the website's `.cell.gap`): a dashed line, nothing to hear. */
+@Composable
+private fun HiddenCell(modifier: Modifier) {
+    Box(
+        modifier.drawBehind {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+            drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx(), pathEffect = dash)
+        },
+    )
+}
+
 @Composable
 private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scroll: GridScroll, modifier: Modifier) {
     val onAir = p.isOnAir(now)

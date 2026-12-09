@@ -103,8 +103,11 @@ fun GenreSwatch(color: Color?, modifier: Modifier = Modifier) {
     Box(if (color != null) base.background(color) else base.border(1.dp, StationColors.TextMuted))
 }
 
-/** Which of the two genre filters a chip belongs to; a genre is chosen or left out, never both. */
-enum class GenreFilter { Choose, LeaveOut }
+/**
+ * Which of the genre filters a chip belongs to; a genre is chosen or left out, never both. [Hide] is
+ * the setting that hides a genre everywhere.
+ */
+enum class GenreFilter { Choose, LeaveOut, Hide }
 
 /** A genre filter chip, as on the website's genre rows (`.gchip`). */
 @Composable
@@ -116,7 +119,13 @@ fun GenreChip(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val onState = stringResource(if (filter == GenreFilter.Choose) R.string.genre_chosen else R.string.genre_left_out)
+    val onState = stringResource(
+        when (filter) {
+            GenreFilter.Choose -> R.string.genre_chosen
+            GenreFilter.LeaveOut -> R.string.genre_left_out
+            GenreFilter.Hide -> R.string.genre_hidden
+        },
+    )
     // Drawn 36 dp tall like the website's chips; the touch target around it is still 48 dp.
     Box(
         modifier
@@ -140,7 +149,7 @@ fun GenreChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            GenreSwatch(color, Modifier.alpha(if (filter == GenreFilter.LeaveOut && on) 0.45f else 1f))
+            GenreSwatch(color, Modifier.alpha(if (filter != GenreFilter.Choose && on) 0.45f else 1f))
             Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp))
         }
     }
@@ -188,6 +197,30 @@ fun StationCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
         verticalArrangement = Arrangement.spacedBy(Spacing.S),
         content = content,
     )
+}
+
+/**
+ * A checkbox as on the website (18 px, the steel accent when ticked), with a 48 dp touch target. Its
+ * [label] is what TalkBack reads; the box itself shows no text.
+ */
+@Composable
+fun StationCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .semantics { contentDescription = label }
+            .minimumInteractiveComponentSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(18.dp)
+                .then(if (checked) Modifier.background(StationColors.Steel) else Modifier.border(1.dp, StationColors.FieldEdge)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Text("✓", style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = StationColors.OnSteel)
+        }
+    }
 }
 
 /** The three button kinds of the station frame (`.btn`, `.btn.secondary`, `.btn.ghost`). */

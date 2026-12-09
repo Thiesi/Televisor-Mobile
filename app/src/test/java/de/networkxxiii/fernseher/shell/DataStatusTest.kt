@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -34,6 +36,7 @@ class FreshDataTest {
     @Config(qualifiers = "de")
     fun theSettingsSayWhatIsOnTheDevice() {
         compose.onNodeWithTag(Tab.Settings.navTag).performClick()
+        compose.onNodeWithTag(Tab.Settings.screenTag).performScrollToNode(hasTestTag(DataTags.SECTION))
         compose.onNodeWithText("Mi 09.12. 12:00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("24 Tage auf dem Gerät, bis Do 31.12.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Mi 09.12. 12:55").performScrollTo().assertIsDisplayed()

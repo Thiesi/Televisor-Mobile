@@ -33,6 +33,7 @@
     <!-- Now -->
     <string name="now_nothing">Für diese Zeit gibt es keine Programmdaten.</string>
     <string name="now_gap">Keine Programmdaten</string>
+    <string name="now_hidden">Ausgeblendetes Genre</string>
     <string name="now_next">Danach</string>
     <plurals name="now_minutes_left">
         <item quantity="one">noch %1$d Min.</item>
@@ -116,4 +117,20 @@
         <item quantity="other">nur die ersten %1$d werden gezeigt; mit den Filtern eingrenzen</item>
     </plurals>
     <string name="search_none">In diesem Zeitraum passt nichts zum Filter.</string>
+    <plurals name="hidden_note">
+        <item quantity="one">%1$d Sendung ausgeblendeter Genres (%2$s) ist ausgelassen.</item>
+        <item quantity="other">%1$d Sendungen ausgeblendeter Genres (%2$s) sind ausgelassen.</item>
+    </plurals>
+    <string name="hidden_change">Ändern</string>
+    <string name="settings_lead">Sender sortieren, ein- oder ausblenden und das Regionalprogramm wählen. Programm, Suche und Planer richten sich danach. Die Einstellungen bleiben auf diesem Gerät.</string>
+    <string name="settings_hide_genres">Genres ausblenden</string>
+    <string name="settings_hide_genres_note">Sendungen eines ausgeblendeten Genres fehlen in den Listen und hinterlassen im Raster eine leere Lücke. Sendungen mit unbekanntem Genre werden immer gezeigt; das Ausblenden ist also nur so vollständig wie die Genre-Angaben der Sender.</string>
+    <string name="settings_show_all_genres">Alle Genres zeigen</string>
+    <string name="settings_channels">Sender</string>
+    <string name="settings_reset_lineup">Zurück zur Standard-Reihenfolge</string>
+    <string name="settings_show">%1$s anzeigen</string>
+    <string name="settings_up">%1$s nach oben</string>
+    <string name="settings_down">%1$s nach unten</string>
+    <string name="settings_variant">Regionalprogramm von %1$s</string>
+    <string name="settings_variant_chosen">gewählt</string>
 </resources>

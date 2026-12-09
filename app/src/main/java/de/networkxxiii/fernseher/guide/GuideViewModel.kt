@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Genre
-import de.networkxxiii.fernseher.core.data.Lineup
 import de.networkxxiii.fernseher.core.data.LineupEntry
 import de.networkxxiii.fernseher.core.data.Programme
 import java.time.LocalDate
@@ -47,7 +46,10 @@ class GuideViewModel(app: Application, private val handle: SavedStateHandle) : A
         .map(GuideView::valueOf)
         .stateIn(viewModelScope, SharingStarted.Eagerly, GuideView.Grid)
 
-    private val lineup = data.guide.channels.map(Lineup::default)
+    private val lineup = data.lineup
+
+    /** Genres the person hid: left out of the list, a gap in the grid. */
+    val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
     /** Null until the cache has been read. */
     val channels: StateFlow<List<ChannelDay>?> = day

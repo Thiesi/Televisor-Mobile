@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.networkxxiii.fernseher.R
 import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.Filters
 import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.Genre
 import de.networkxxiii.fernseher.core.data.LineupEntry
@@ -81,6 +82,7 @@ fun GuideScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
+    val hidden by vm.hidden.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
@@ -89,6 +91,7 @@ fun GuideScreen(
         view = view,
         channels = channels,
         genres = remember(genres) { genres.associateBy { it.code } },
+        hidden = hidden,
         status = status,
         now = now,
         onRefresh = onRefresh,
@@ -107,6 +110,7 @@ fun GuideContent(
     view: GuideView,
     channels: List<ChannelDay>?,
     genres: Map<String, Genre>,
+    hidden: Set<String> = emptySet(),
     status: DataStatus?,
     now: Instant,
     onRefresh: () -> Unit,
@@ -229,8 +233,8 @@ fun GuideContent(
                         )
                     }
                 }
-                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize(), onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
-                else -> GuideList(day == today, channels, genres, now, onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
+                view == GuideView.Grid -> GuideGrid(day, channels, genres, now, scroll, Modifier.fillMaxSize(), hidden = hidden, onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
+                else -> GuideList(day == today, channels, genres, hidden, now, onChannel = { onChannel(it, day) }, onProgramme = onProgramme)
             }
         }
     }
@@ -245,6 +249,7 @@ private fun GuideList(
     isToday: Boolean,
     channels: List<ChannelDay>,
     genres: Map<String, Genre>,
+    hidden: Set<String>,
     now: Instant,
     onChannel: (String) -> Unit,
     onProgramme: (Long) -> Unit,
@@ -255,7 +260,7 @@ private fun GuideList(
             .testTag(GuideTags.LIST),
     ) {
         for (c in channels) {
-            val shown = if (isToday) c.programmes.filter { it.end.isAfter(now) } else c.programmes
+            val shown = c.programmes.filter { (!isToday || it.end.isAfter(now)) && !Filters.hidden(it, hidden) }
             item(key = "h-${c.channel.slug}") { ChannelHeading(c.channel) { onChannel(c.channel.slug) } }
             if (shown.isEmpty()) {
                 item(key = "n-${c.channel.slug}") {
