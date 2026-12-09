@@ -1,6 +1,6 @@
 # Fernseher for Android: build plan
 
-**Status:** version 1.2, 2026-12-09. M0 done on 2026-12-09 (started 2026-12-07 on the owner's go); M2 waits for the owner's go. The server side (the JSON API, milestone M1) is built and live.
+**Status:** version 1.3, 2026-12-09. M0 done on 2026-12-09 (started 2026-12-07 on the owner's go). M2 started on 2026-12-09 (owner's go). The server side (the JSON API, milestone M1) is built and live.
 **Approval:** each milestone starts only when Thiesi, the owner, says so.
 **Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Fernseher website's repo and requested from its developer.
 
@@ -59,6 +59,7 @@ These carry over from the website and the station. They are not up for trade-off
 | Module layout | `app`, `tv`, `core:api`, `core:data`, `core:ui`. Features are packages inside `app` and `tv`, not modules of their own: the phone and the TV share data and tokens, not screens. A module is created when its first code arrives. | 2026-12-07 |
 | Tests | JVM: JUnit, Robolectric and Roborazzi screenshot tests (reference images in the repo, compared in CI). Robolectric runs SDK 34, because SDK 35+ under Robolectric needs Java 21; emulator journeys cover API 35 and 36. | 2026-12-07 |
 | Backup | Off until the settings exist (M2.8); then line-up and picks are backed up, the sign-in token never | 2026-12-07 |
+| Offline cache | Whole broadcast days in Room, stored as the API delivers them. It is a cache: a schema change drops it and the next sync refills it. Sync when the app comes to the front if the last complete sync is older than 30 minutes, on pull-to-refresh, and daily in the background (WorkManager, network required). The stale notice follows the website: the last EPG grab known to the device is more than 6 hours old. | 2026-12-09 |
 | App icon | The website's Fernseher mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
 
 ## 4. Open questions
@@ -109,8 +110,8 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 
 | Slice | Content | Done when |
 |---|---|---|
-| 2.1 | App shell: navigation (Now · Guide · Search · Planner · Settings), edge-to-edge, German and English, TalkBack labels | Journey test runs through all tabs |
-| 2.2 | API client, Room cache, sync: on start, on pull-to-refresh, and daily in the background. ETag-aware. Stale-data banner like the website's. | Works in flight mode after one sync |
+| 2.1 | App shell: navigation (Now · Guide · Search · Planner · Settings), edge-to-edge, German and English, TalkBack labels | Journey test runs through all tabs. *Done 2026-12-09:* bottom bar like the website's `nav.main` (rail from 600 dp); the Settings tab is "Optionen" in German, which fits a 64 dp tab at 320 dp. |
+| 2.2 | API client, Room cache, sync: on start, on pull-to-refresh, and daily in the background. ETag-aware. Stale-data banner like the website's. | Works in flight mode after one sync. *Done 2026-12-09:* `core:api` and `core:data`; a full first sync is about a minute on an emulator, then mostly 304s; checked on an emulator against production, then in flight mode. |
 | 2.3 | **Now:** now and next on your channels, with the red on-air lamp | Screenshot tests |
 | 2.4 | **Guide:** grid (time × channels, horizontal scroll, "now" line, genre edge) and list view; days back and forward | Smooth on a mid-range emulator profile |
 | 2.5 | **Channel page:** one channel's day with the genre and text filters | Same programmes as the website |

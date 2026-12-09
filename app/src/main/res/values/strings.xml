@@ -12,4 +12,21 @@
     <string name="tab_settings">Optionen</string>
 
     <string name="screen_being_built">Diese Ansicht ist noch im Aufbau.</string>
+
+    <!-- Programme data on the device (the website's wording where it has one). -->
+    <string name="data_stale">Die Programmdaten wurden zuletzt am %1$s aktualisiert. Sie sind möglicherweise veraltet.</string>
+    <string name="data_none">Es sind noch keine Programmdaten eingegangen.</string>
+    <string name="data_offline">Keine Verbindung zu Fernseher.</string>
+    <string name="data_heading">Programmdaten</string>
+    <string name="data_as_of">Stand der Programmdaten</string>
+    <string name="data_synced">Zuletzt abgeglichen</string>
+    <plurals name="data_days">
+        <item quantity="one">%1$d Tag auf dem Gerät, bis %2$s</item>
+        <item quantity="other">%1$d Tage auf dem Gerät, bis %2$s</item>
+    </plurals>
+    <string name="sync_now">Jetzt abgleichen</string>
+    <string name="sync_running">Wird abgeglichen …</string>
+    <string name="sync_failed_offline">Der letzte Abgleich ging nicht: keine Verbindung.</string>
+    <string name="sync_failed_busy">Der letzte Abgleich ging nicht: Fernseher hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>
+    <string name="sync_failed_server">Der letzte Abgleich ging nicht: Fernseher hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
 </resources>

@@ -58,8 +58,10 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(project(":core:ui"))
+    implementation(project(":core:data"))
     implementation(libs.activity.compose)
     implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.navigation.compose)
     implementation(libs.serialization.json)
     implementation(libs.compose.tooling.preview)
@@ -72,6 +74,8 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.espresso.core)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.rule)

@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -26,7 +29,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.ui.StationColors
+import java.time.Instant
 
 /** From this width on the tabs move into a rail on the start side. */
 private val RailFrom = 600.dp
@@ -34,7 +39,18 @@ private val RailFrom = 600.dp
 /** The app's frame: the tab navigation and the screen of the current tab. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun FernseherApp(navController: NavHostController = rememberNavController()) {
+fun FernseherApp(
+    navController: NavHostController = rememberNavController(),
+    data: DataViewModel = viewModel(),
+) {
+    val status by data.status.collectAsStateWithLifecycle()
+    val now by rememberNow(data.clock)
+    // Each time the app comes to the front: sync unless the last sync is recent.
+    LifecycleStartEffect(data) {
+        data.syncIfDue()
+        onStopOrDispose { }
+    }
+    val screens: @Composable () -> Unit = { Screens(navController, status, now, data::refresh) }
     val entry by navController.currentBackStackEntryAsState()
     val current = Tab.entries.firstOrNull { tab ->
         entry?.destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
@@ -64,7 +80,7 @@ fun FernseherApp(navController: NavHostController = rememberNavController()) {
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
                         ),
-                ) { Screens(navController) }
+                ) { screens() }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -74,7 +90,7 @@ fun FernseherApp(navController: NavHostController = rememberNavController()) {
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                         ),
-                ) { Screens(navController) }
+                ) { screens() }
                 StationNavigationBar(current, select)
             }
         }
@@ -82,12 +98,12 @@ fun FernseherApp(navController: NavHostController = rememberNavController()) {
 }
 
 @Composable
-private fun Screens(navController: NavHostController) {
+private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit) {
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
-        composable<NowRoute> { PlaceholderScreen(Tab.Now) }
-        composable<GuideRoute> { PlaceholderScreen(Tab.Guide) }
-        composable<SearchRoute> { PlaceholderScreen(Tab.Search) }
-        composable<PlannerRoute> { PlaceholderScreen(Tab.Planner) }
-        composable<SettingsRoute> { PlaceholderScreen(Tab.Settings) }
+        composable<NowRoute> { PlaceholderScreen(Tab.Now, status, now, onRefresh) }
+        composable<GuideRoute> { PlaceholderScreen(Tab.Guide, status, now, onRefresh) }
+        composable<SearchRoute> { PlaceholderScreen(Tab.Search, status, now, onRefresh) }
+        composable<PlannerRoute> { PlaceholderScreen(Tab.Planner, status, now, onRefresh) }
+        composable<SettingsRoute> { PlaceholderScreen(Tab.Settings, status, now, onRefresh) }
     }
 }

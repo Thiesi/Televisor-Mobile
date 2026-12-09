@@ -1,0 +1,6 @@
+{"date":"2026-12-09","start":"2026-12-09T04:00:00Z","end":"2026-12-10T04:00:00Z","events":[
+{"id":1001,"channel":"das-erste","start":"2026-12-09T03:30:00Z","end":"2026-12-09T04:30:00Z","title":"Nachtprogramm","subtitle":"","description":"","genre":null,"flags":[],"min_age":null,"mediathek":false,"group":null},
+{"id":1002,"channel":"das-erste","start":"2026-12-09T04:30:00Z","end":"2026-12-09T05:00:00Z","title":"Morgenmagazin","subtitle":"Mit Wetter","description":"Nachrichten und Gespräche am Morgen.","genre":"news","flags":["subtitles","clear_speech"],"min_age":null,"mediathek":true,"group":77},
+{"id":1003,"channel":"zdf","start":"2026-12-09T19:15:00Z","end":"2026-12-09T20:45:00Z","title":"Ein Fernsehfilm","subtitle":"","description":"Ein Film über einen Film.","genre":"film","flags":["audio_description"],"min_age":12,"mediathek":false,"group":78,"future_field":"ignored"},
+{"id":1004,"channel":"zdf","start":"2026-12-10T03:00:00Z","end":"2026-12-10T05:00:00Z","title":"Über Mitternacht","subtitle":"","description":"","genre":"docu","flags":[],"min_age":null,"mediathek":false,"group":null}
+]}

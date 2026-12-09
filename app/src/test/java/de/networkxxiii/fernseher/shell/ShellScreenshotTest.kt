@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.core.ui.FernseherTheme
 import org.junit.Rule
 import org.junit.Test
@@ -16,7 +17,10 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShellScreenshotTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val data = TestDataRule()
+
+    @get:Rule(order = 1)
     val compose = createComposeRule()
 
     private val options = RoborazziOptions(

@@ -1,0 +1,144 @@
+package de.networkxxiii.fernseher.core.api
+
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+
+/*
+ * The answers of Fernseher's API v1, field for field (`/api/v1/openapi.json`). Version 1 only grows, so
+ * unknown fields are ignored (ApiJson) and new optional fields can be added here when the app needs them.
+ * Times are UTC instants; broadcast days are Berlin dates that start at 05:00.
+ */
+
+@Serializable
+data class ApiInfo(
+    val api: Int,
+    val release: String,
+    @SerialName("epg_first") @Serializable(InstantIso::class) val epgFirst: Instant? = null,
+    @SerialName("epg_last") @Serializable(InstantIso::class) val epgLast: Instant? = null,
+    @SerialName("epg_updated") @Serializable(InstantIso::class) val epgUpdated: Instant? = null,
+    val days: List<@Serializable(DateIso::class) LocalDate> = emptyList(),
+    @SerialName("archive_first") @Serializable(DateIso::class) val archiveFirst: LocalDate? = null,
+)
+
+@Serializable
+data class ApiVariant(val slug: String, val name: String)
+
+@Serializable
+data class ApiChannel(val number: Int, val key: String, val name: String, val variants: List<ApiVariant>)
+
+@Serializable
+data class ApiChannelList(val channels: List<ApiChannel>)
+
+@Serializable
+data class ApiGenre(val code: String, val label: String, val colour: String? = null, val filter: Boolean = false)
+
+@Serializable
+data class ApiGenreList(val genres: List<ApiGenre>)
+
+@Serializable
+data class ApiEvent(
+    val id: Long,
+    val channel: String,
+    @Serializable(InstantIso::class) val start: Instant,
+    @Serializable(InstantIso::class) val end: Instant,
+    val title: String,
+    val subtitle: String = "",
+    val description: String = "",
+    val genre: String? = null,
+    val flags: List<String> = emptyList(),
+    @SerialName("min_age") val minAge: Int? = null,
+    val mediathek: Boolean = false,
+    val group: Long? = null,
+)
+
+@Serializable
+data class ApiDay(
+    @Serializable(DateIso::class) val date: LocalDate,
+    @Serializable(InstantIso::class) val start: Instant,
+    @Serializable(InstantIso::class) val end: Instant,
+    val events: List<ApiEvent>,
+)
+
+@Serializable
+data class ApiStream(val quality: String, val url: String)
+
+@Serializable
+data class ApiMedia(
+    val id: Long,
+    val kind: String,
+    val flags: List<String> = emptyList(),
+    val sender: String = "",
+    val topic: String = "",
+    val title: String = "",
+    @SerialName("duration_s") val durationS: Int? = null,
+    val website: String = "",
+    val streams: List<ApiStream> = emptyList(),
+    val subtitles: String? = null,
+    val geo: String? = null,
+    @SerialName("all_languages") val allLanguages: Boolean = false,
+)
+
+@Serializable
+data class ApiAiring(
+    @Serializable(InstantIso::class) val start: Instant,
+    @Serializable(InstantIso::class) val end: Instant,
+    val events: List<Long>,
+    val channels: List<String>,
+)
+
+@Serializable
+data class ApiReview(val site: String, val url: String)
+
+@Serializable
+data class ApiEventDetail(
+    val id: Long,
+    val channel: String,
+    @Serializable(InstantIso::class) val start: Instant,
+    @Serializable(InstantIso::class) val end: Instant,
+    val title: String,
+    val subtitle: String = "",
+    val description: String = "",
+    val genre: String? = null,
+    val flags: List<String> = emptyList(),
+    @SerialName("min_age") val minAge: Int? = null,
+    val mediathek: Boolean = false,
+    val group: Long? = null,
+    @SerialName("other_airings") val otherAirings: List<ApiAiring> = emptyList(),
+    @SerialName("earlier_airings") val earlierAirings: List<ApiAiring> = emptyList(),
+    @SerialName("last_confirmed") @Serializable(InstantIso::class) val lastConfirmed: Instant? = null,
+    @Serializable(InstantIso::class) val removed: Instant? = null,
+    val parallel: List<String> = emptyList(),
+    val media: List<ApiMedia> = emptyList(),
+    val reviews: List<ApiReview> = emptyList(),
+)
+
+@Serializable
+data class ApiStreamChoice(
+    val url: String,
+    val quality: String? = null,
+    @SerialName("all_languages") val allLanguages: Boolean = false,
+)
+
+@Serializable
+data class ApiSearchResult(val events: List<ApiEvent>, val more: Boolean = false)
+
+/** `2026-12-09T04:00:00Z` and the other ISO 8601 forms `Instant.parse` reads. */
+object InstantIso : KSerializer<Instant> {
+    override val descriptor = PrimitiveSerialDescriptor("Instant", PrimitiveKind.STRING)
+    override fun deserialize(decoder: Decoder): Instant = Instant.parse(decoder.decodeString())
+    override fun serialize(encoder: Encoder, value: Instant) = encoder.encodeString(value.toString())
+}
+
+/** `2026-12-09`. */
+object DateIso : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("LocalDate", PrimitiveKind.STRING)
+    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
+}

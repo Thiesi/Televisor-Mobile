@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.networkxxiii.fernseher.MainActivity
+import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.core.ui.Spacing
 import org.junit.Rule
 import org.junit.Test
@@ -19,7 +20,10 @@ import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class ShellTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val data = TestDataRule()
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test

@@ -1,0 +1,82 @@
+package de.networkxxiii.fernseher.core.data
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import androidx.room.Room
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import de.networkxxiii.fernseher.core.api.FernseherApi
+import java.time.Clock
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+
+/**
+ * The app's data objects, created once per process (no DI framework, by decision). Screens and the
+ * background sync reach them through [get]; tests [install] their own (an in-memory cache, a fake API,
+ * a fixed clock).
+ */
+class FernseherData(
+    val database: CacheDatabase,
+    val api: FernseherApi,
+    val clock: Clock = Clock.systemUTC(),
+) {
+    val syncer = Syncer(api, database, clock)
+
+    val guide = GuideRepository(database, syncer)
+
+    companion object {
+        @Volatile private var instance: FernseherData? = null
+
+        fun get(context: Context): FernseherData = instance ?: synchronized(this) {
+            instance ?: create(context.applicationContext).also { instance = it }
+        }
+
+        /** Replaces the process's data objects; null makes the next [get] create the real ones. */
+        @VisibleForTesting
+        fun install(data: FernseherData?) {
+            instance = data
+        }
+
+        private fun create(context: Context) = FernseherData(
+            database = Room.databaseBuilder(context, CacheDatabase::class.java, "cache.db")
+                .fallbackToDestructiveMigration(dropAllTables = true)
+                .build(),
+            api = FernseherApi(
+                OkHttpClient.Builder().callTimeout(Duration.ofSeconds(30)).build(),
+                userAgent = "Fernseher-Android/${versionName(context)}",
+            ),
+        )
+
+        private fun versionName(context: Context): String =
+            runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+                ?: "unknown"
+    }
+}
+
+/** The daily background sync. A failure for lack of network is retried later by WorkManager. */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = when (val outcome = FernseherData.get(applicationContext).syncer.sync()) {
+        is SyncOutcome.Failed -> if (outcome.error == SyncError.Offline) Result.retry() else Result.success()
+        else -> Result.success()
+    }
+
+    companion object {
+        private const val NAME = "daily-sync"
+
+        /** Schedules the daily sync once; calling it again keeps the existing schedule. */
+        fun schedule(context: Context) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.DAYS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+    }
+}

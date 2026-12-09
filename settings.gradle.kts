@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "Fernseher"
 include(":app")
 include(":core:ui")
+include(":core:api")
+include(":core:data")
