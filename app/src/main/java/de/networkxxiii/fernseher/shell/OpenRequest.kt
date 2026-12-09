@@ -32,6 +32,9 @@ sealed interface OpenRequest {
     /** A shared planner selection (`/planner?p=…`), in the website's selection code. */
     data class Shared(val code: String) : OpenRequest
 
+    /** The browser came back from a sign-in (`/app/callback`): its code and state, or its error. */
+    data class SignIn(val code: String?, val state: String?, val error: String?) : OpenRequest
+
     /** A main tab (the guide for the start page, the planner for `/planner`). */
     data class ToTab(val tab: Tab) : OpenRequest
 
@@ -70,8 +73,8 @@ sealed interface OpenRequest {
 
         /**
          * The page for a website link, as the website's own routes read it: `/event/<id>`,
-         * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner` and the start page. Anything
-         * else, or another host, is null.
+         * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner` and the start page; and the
+         * sign-in's way back, `/app/callback`. Anything else, or another host, is null.
          */
         fun fromLink(uri: Uri): OpenRequest? {
             if (uri.scheme != "https" || uri.host != HOST) return null
@@ -81,6 +84,8 @@ sealed interface OpenRequest {
                 parts.size == 2 && parts[0] == "event" -> parts[1].toLongOrNull()?.takeIf { it > 0 }?.let { Programme(it) }
                 parts.size == 2 && parts[0] == "channel" && SLUG.matches(parts[1]) -> Channel(parts[1], date(uri.getQueryParameter("d")))
                 // A shared selection with nothing readable in it is just the planner.
+                parts == listOf("app", "callback") ->
+                    SignIn(uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"))
                 parts.size == 1 && parts[0] == "planner" ->
                     uri.getQueryParameter("p")?.takeIf { Selection.decode(it).isNotEmpty() }?.let(::Shared) ?: ToTab(Tab.Planner)
                 else -> null

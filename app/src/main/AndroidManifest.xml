@@ -45,6 +45,22 @@
                 <data android:path="/planner" />
             </intent-filter>
         </activity>
+        <!-- The sign-in's way back from the browser (M4): an App Link on the same verified host. -->
+        <activity
+            android:name=".account.SignInReturnActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="televisor.networkxxiii.de" />
+                <data android:path="/app/callback" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false" />

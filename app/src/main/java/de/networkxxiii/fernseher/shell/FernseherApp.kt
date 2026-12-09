@@ -93,6 +93,11 @@ fun FernseherApp(
                 navController.navigate(ChannelRoute(opened.slug, (opened.day ?: BroadcastDay.of(data.clock.instant())).toEpochDay()))
             is OpenRequest.Shared -> navController.navigate(SharedPlanRoute(opened.code))
             is OpenRequest.ToTab -> select(opened.tab)
+            // Back from the sign-in: finish it, and show how it went where it was started.
+            is OpenRequest.SignIn -> {
+                data.completeSignIn(opened)
+                select(Tab.Settings)
+            }
         }
         onOpened()
     }

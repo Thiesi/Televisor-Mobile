@@ -61,6 +61,7 @@ class SettingsScreenTest {
     @Config(qualifiers = "de")
     fun aHiddenGenreLeavesListsAndLeavesAGapInTheGrid() {
         settings()
+        scrollTo(SettingsTags.hide("news"))
         compose.onNodeWithTag(SettingsTags.hide("news")).performClick()
         // The grid: the news programme is no longer a programme cell.
         compose.onNodeWithTag(Tab.Guide.navTag).performClick()

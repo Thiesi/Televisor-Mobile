@@ -112,7 +112,7 @@
         <item quantity="other">%1$d programmes of hidden genres (%2$s) are left out.</item>
     </plurals>
     <string name="hidden_change">Change</string>
-    <string name="settings_lead">Order, show or hide channels and choose the regional programme. The guide, search and planner follow these settings. They are kept on this device.</string>
+    <string name="settings_lead">Order, show or hide channels and choose the regional programme. The guide, search and planner follow these settings.</string>
     <string name="settings_hide_genres">Hide genres</string>
     <string name="settings_hide_genres_note">Programmes of a hidden genre are left out of the lists and leave an empty gap in the grid. A programme whose genre is unknown is always shown, so hiding is only as complete as the broadcasters’ genre data.</string>
     <string name="settings_show_all_genres">Show all genres</string>
@@ -181,6 +181,22 @@
     <string name="planner_clear_title">Remove all %1$s picks?</string>
     <string name="planner_clear_confirm">Remove</string>
     <string name="planner_clear_cancel">Cancel</string>
+    <string name="account">Account</string>
+    <string name="account_note">Optional. With your NETWORK XXIII account, Televisor keeps your line-up, hidden genres and picks in step with the website. Without one, everything works the same, on this device only.</string>
+    <string name="account_sign_in">Sign in</string>
+    <string name="account_sign_in_note">Signing in opens in the browser. Access to Televisor is granted on request.</string>
+    <string name="account_working">Finishing the sign-in …</string>
+    <string name="account_signed_in">Signed in as %1$s</string>
+    <string name="account_signed_in_note">Your line-up, hidden genres and picks are kept in step with the website.</string>
+    <string name="account_sign_out">Sign out</string>
+    <string name="account_sign_out_note">The settings stay on this device.</string>
+    <string name="account_cancelled">Sign-in cancelled.</string>
+    <string name="account_expired">The sign-in took too long or wasn\'t started in the app. Please sign in again.</string>
+    <string name="account_no_access">Your NETWORK XXIII account doesn\'t have access to Televisor. Access is granted on request.</string>
+    <string name="account_disabled">This account is disabled in Televisor.</string>
+    <string name="account_offline">No connection. Please try again.</string>
+    <string name="account_failed">The sign-in didn\'t work. Please try again.</string>
+    <string name="account_no_browser">No browser found to sign in with.</string>
     <string name="reminders">Reminders</string>
     <string name="reminders_note">A notification comes before each picked programme the plan shows on TV, and once one it expects in the Mediathek should be there. How long before the start:</string>
     <string name="reminders_choice">Reminder before the start</string>

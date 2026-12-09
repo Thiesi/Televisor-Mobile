@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.account.AccountSection
 import de.networkxxiii.fernseher.core.data.Channel
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
@@ -116,6 +117,7 @@ fun SettingsScreen(status: DataStatus?, now: Instant, onSync: () -> Unit, vm: Se
         rows, channels, genres, hidden, custom, status, now,
         onRows = vm::update, onResetLineup = vm::resetLineup, onHide = vm::hide, onShowAllGenres = vm::showAllGenres, onSync = onSync,
         reminders = { ReminderSection(it) },
+        account = { AccountSection(it) },
     )
 }
 
@@ -135,6 +137,7 @@ fun SettingsContent(
     onShowAllGenres: () -> Unit,
     onSync: () -> Unit,
     reminders: @Composable (Modifier) -> Unit = {},
+    account: @Composable (Modifier) -> Unit = {},
 ) {
     val names = remember(channels) { channels.associate { it.key to it.name } }
     val shownNumbers = remember(rows) {
@@ -160,6 +163,7 @@ fun SettingsContent(
                 Text(stringResource(R.string.settings_lead), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
             }
         }
+        item(key = "account") { account(Modifier.padding(horizontal = Spacing.L, vertical = Spacing.M)) }
         item(key = "genres") {
             Column(
                 Modifier.padding(horizontal = Spacing.L, vertical = Spacing.M),

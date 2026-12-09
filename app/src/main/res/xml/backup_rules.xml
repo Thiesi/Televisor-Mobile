@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 8–11: only the settings (line-up and hidden genres) are backed up. The programme cache is
-     refilled by the next sync; a sign-in token (M4) must never be backed up. -->
+     refilled by the next sync; the sign-in token and the account's name (account_token.xml, account.xml) are never backed up. -->
 <full-backup-content>
     <include domain="sharedpref" path="settings.xml" />
 </full-backup-content>

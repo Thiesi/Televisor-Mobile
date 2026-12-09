@@ -1,6 +1,7 @@
 package de.networkxxiii.fernseher.core.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.room.Room
 import androidx.work.BackoffPolicy
@@ -36,7 +37,12 @@ class FernseherData(
     val clock: Clock = Clock.systemUTC(),
     val settings: Settings = Settings(),
     planStore: PlanStore = PlanStore.Memory(),
+    vault: TokenVault = TokenVault.Memory(),
+    accountPrefs: SharedPreferences? = null,
 ) {
+    /** The NETWORK XXIII account, if signed in (M4): sync of the settings with the website. */
+    val account = Account(api, settings, vault, accountPrefs, clock)
+
     val syncer = Syncer(api, database, clock)
 
     val archive = Archive(api)
@@ -56,6 +62,16 @@ class FernseherData(
     /** Syncs in the background unless the last complete sync is younger than [maxAge] (always without). */
     fun syncInBackground(maxAge: Duration? = null) {
         scope.launch { if (maxAge != null) syncer.syncIfDue(maxAge) else syncer.sync() }
+    }
+
+    /** Finishes a sign-in the browser came back with, for the whole process (the screen may change meanwhile). */
+    fun completeSignIn(code: String?, state: String?, error: String?, device: String, language: String) {
+        scope.launch { account.complete(code, state, error, device, language) }
+    }
+
+    /** Signs out, for the whole process. */
+    fun signOut() {
+        scope.launch { account.signOut() }
     }
 
     /** Every channel as shown or hidden, for the settings. */
@@ -94,6 +110,9 @@ class FernseherData(
             ),
             settings = Settings(context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)),
             planStore = PlanStore.InFile(java.io.File(context.noBackupFilesDir, "plan.json")),
+            // Outside backups (only settings.xml is backed up): the token and the account's name.
+            vault = TokenVault.Keystore(context.getSharedPreferences("account_token", Context.MODE_PRIVATE)),
+            accountPrefs = context.getSharedPreferences(Account.FILE, Context.MODE_PRIVATE),
         )
 
         private fun versionName(context: Context): String =

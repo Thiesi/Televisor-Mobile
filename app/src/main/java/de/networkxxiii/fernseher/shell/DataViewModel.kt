@@ -12,6 +12,7 @@ import de.networkxxiii.fernseher.reminders.ReminderWorker
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,10 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun pick(id: Long, on: Boolean) = data.planner.setPicked(id, on)
+
+    /** Finishes a sign-in the browser came back with (the device's model names the token on the account page). */
+    fun completeSignIn(back: OpenRequest.SignIn) =
+        data.completeSignIn(back.code, back.state, back.error, deviceLabel(), Locale.getDefault().toLanguageTag())
 
     init {
         // Picks, preference, hidden channels, reminder time or programme data changed: set the
@@ -64,3 +69,10 @@ fun rememberNow(clock: Clock, period: Duration = Duration.ofSeconds(30)): State<
             value = clock.instant()
         }
     }
+
+/** The device as the account page lists it: "Pixel 8", or with the maker where the model doesn't say. */
+fun deviceLabel(): String {
+    val model = android.os.Build.MODEL.orEmpty().trim()
+    val maker = android.os.Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.titlecase() }
+    return (if (maker.isEmpty() || model.startsWith(maker, ignoreCase = true)) model else "$maker $model").ifEmpty { "Android" }.take(60)
+}

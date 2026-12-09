@@ -171,4 +171,47 @@ class FernseherApiTest {
         assertNull(stream.quality)
         assertEquals("/api/v1/media/42/stream", server.takeRequest().url.encodedPath)
     }
+
+    @Test
+    fun theSignInStartsAtTelevisorsOwnPage() {
+        val url = api.loginUrl("c".repeat(43), "state-1", "nonce-1")
+        assertEquals("/app/login", url.encodedPath)
+        assertEquals(server.url("/").host, url.host)
+        assertEquals("state-1", url.queryParameter("state"))
+    }
+
+    @Test
+    fun exchangesTheCodeForATokenAndReadsTheAccount() = runTest {
+        ok(
+            """{"token":"t","user":{"name":"Ada","email":"a@example.org"},"me":{"user":{"name":"Ada","email":"a@example.org"},""" +
+                """"lineup":{"spec":null,"etag":"\"l\""},"hidden_genres":{"genres":"news","etag":"\"g\""},"plan":{"picks":"","mode":null,"etag":"\"p\""}}}""",
+        )
+        val result = api.token(ApiTokenRequest("code", "v".repeat(43), "n", "Pixel", ApiDeviceSettings(null, null, null, "balanced")), "en")
+        assertEquals("t", result.token)
+        assertNull(result.me.lineup.spec)
+        assertEquals("news", result.me.hiddenGenres.genres)
+        assertNull(result.me.plan.mode)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("en", request.headers["Accept-Language"])
+        // Unset settings are left out (the server reads a missing one as null).
+        assertTrue(request.body!!.utf8().contains(""""device_settings":{"mode":"balanced"}"""))
+    }
+
+    @Test
+    fun accountCallsCarryTheTokenAndErrorsTheirCode() = runTest {
+        server.enqueue(MockResponse.Builder().code(401).body("""{"error":{"status":401,"message":"Please sign in again.","code":"token"}}""").build())
+        try {
+            api.me("secret")
+            fail()
+        } catch (e: ApiException) {
+            assertEquals(401, e.status)
+            assertEquals("token", e.code)
+            assertEquals("Please sign in again.", e.text)
+        }
+        assertEquals("Bearer secret", server.takeRequest().headers["Authorization"])
+        server.enqueue(MockResponse.Builder().code(204).build())
+        api.revoke("secret")
+        assertEquals("DELETE", server.takeRequest().method)
+    }
 }

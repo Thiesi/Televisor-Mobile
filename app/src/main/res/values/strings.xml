@@ -121,7 +121,7 @@
         <item quantity="other">%1$d Sendungen ausgeblendeter Genres (%2$s) sind ausgelassen.</item>
     </plurals>
     <string name="hidden_change">Ändern</string>
-    <string name="settings_lead">Sender sortieren, ein- oder ausblenden und das Regionalprogramm wählen. Programm, Suche und Planer richten sich danach. Die Einstellungen bleiben auf diesem Gerät.</string>
+    <string name="settings_lead">Sender sortieren, ein- oder ausblenden und das Regionalprogramm wählen. Programm, Suche und Planer richten sich danach.</string>
     <string name="settings_hide_genres">Genres ausblenden</string>
     <string name="settings_hide_genres_note">Sendungen eines ausgeblendeten Genres fehlen in den Listen und hinterlassen im Raster eine leere Lücke. Sendungen mit unbekanntem Genre werden immer gezeigt; das Ausblenden ist also nur so vollständig wie die Genre-Angaben der Sender.</string>
     <string name="settings_show_all_genres">Alle Genres zeigen</string>
@@ -190,6 +190,22 @@
     <string name="planner_clear_title">Alle %1$s Vormerkungen entfernen?</string>
     <string name="planner_clear_confirm">Entfernen</string>
     <string name="planner_clear_cancel">Abbrechen</string>
+    <string name="account">Konto</string>
+    <string name="account_note">Optional. Mit deinem NETWORK-XXIII-Konto gleicht Televisor Senderliste, ausgeblendete Genres und Vormerkungen mit der Website ab. Ohne Konto funktioniert alles genauso, nur auf diesem Gerät.</string>
+    <string name="account_sign_in">Anmelden</string>
+    <string name="account_sign_in_note">Die Anmeldung öffnet sich im Browser. Zugang zu Televisor gibt es auf Anfrage.</string>
+    <string name="account_working">Anmeldung wird abgeschlossen …</string>
+    <string name="account_signed_in">Angemeldet als %1$s</string>
+    <string name="account_signed_in_note">Senderliste, ausgeblendete Genres und Vormerkungen werden mit der Website abgeglichen.</string>
+    <string name="account_sign_out">Abmelden</string>
+    <string name="account_sign_out_note">Die Einstellungen bleiben auf diesem Gerät.</string>
+    <string name="account_cancelled">Anmeldung abgebrochen.</string>
+    <string name="account_expired">Die Anmeldung hat zu lange gedauert oder wurde nicht in der App begonnen. Bitte melde dich noch einmal an.</string>
+    <string name="account_no_access">Dein NETWORK-XXIII-Konto hat keinen Zugang zu Televisor. Zugang gibt es auf Anfrage.</string>
+    <string name="account_disabled">Dieses Konto ist in Televisor gesperrt.</string>
+    <string name="account_offline">Keine Verbindung. Bitte versuche es noch einmal.</string>
+    <string name="account_failed">Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.</string>
+    <string name="account_no_browser">Kein Browser für die Anmeldung gefunden.</string>
     <string name="reminders">Erinnerungen</string>
     <string name="reminders_note">Vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt, kommt eine Benachrichtigung; ebenso, sobald eine, die er in der Mediathek erwartet, dort sein dürfte. Wie lange vor Beginn:</string>
     <string name="reminders_choice">Erinnerung vor Beginn</string>

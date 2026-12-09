@@ -25,8 +25,14 @@ sealed interface Fetched<out T> {
     data object NotModified : Fetched<Nothing>
 }
 
-/** The API answered with an error (`{"error": {"status": …, "message": …}}`), 429 included. */
-class ApiException(val status: Int, message: String) : IOException("HTTP $status: $message")
+/**
+ * The API answered with an error (`{"error": {"status": …, "message": …, "code": …}}`), 429 included.
+ * [code] is the machine-readable reason of sign-in and sync errors (`token`, `no_access`, …);
+ * [text] the server's own message, in the asked language.
+ */
+class ApiException(val status: Int, message: String, val code: String? = null) : IOException("HTTP $status: $message") {
+    val text: String = message
+}
 
 /** JSON as the API writes it; fields added in later versions of v1 are ignored. */
 val ApiJson = Json {
@@ -35,9 +41,9 @@ val ApiJson = Json {
 }
 
 /**
- * Fernseher's read-only API v1. Nothing personal is sent: no account, no cookie, no identifier beyond
- * the User-Agent "Televisor-Android/<version>". Network failures throw [IOException]; error answers
- * throw [ApiException].
+ * Fernseher's API v1. Without an account nothing personal is sent: no cookie, no identifier beyond
+ * the User-Agent "Televisor-Android/<version>". Signed in, the account calls carry the app's own token
+ * (`Authorization: Bearer`). Network failures throw [IOException]; error answers throw [ApiException].
  */
 class FernseherApi(
     private val http: OkHttpClient,
@@ -85,6 +91,56 @@ class FernseherApi(
             if (quality != null) addQueryParameter("q", quality)
         }, null, ApiStreamChoice.serializer()))
 
+    /**
+     * The page that starts a sign-in in the browser (a Custom Tab): the server sends it on to the
+     * login service with the app's PKCE challenge, state and nonce, and back to `/app/callback`.
+     */
+    fun loginUrl(challenge: String, state: String, nonce: String): HttpUrl = base.newBuilder("/app/login")!!
+        .addQueryParameter("code_challenge", challenge)
+        .addQueryParameter("state", state)
+        .addQueryParameter("nonce", nonce)
+        .build()
+
+    /** Exchanges a finished sign-in for the app's own token; the server applies the first sign-in rules. */
+    suspend fun token(request: ApiTokenRequest, language: String): ApiTokenResult =
+        send("POST", url("auth", "token"), ApiJson.encodeToString(ApiTokenRequest.serializer(), request), language = language)
+            .let { fresh(it.decode(ApiTokenResult.serializer())) }
+
+    /** The account's synced settings. */
+    suspend fun me(token: String): ApiMe = fresh(send("GET", url("me"), null, token).decode(ApiMe.serializer()))
+
+    /** Signs this device out on the server (revokes [token]); an already revoked token is fine. */
+    suspend fun revoke(token: String) {
+        send("DELETE", url("auth", "token"), null, token).close()
+    }
+
+    private suspend fun send(
+        method: String,
+        url: HttpUrl,
+        json: String?,
+        token: String? = null,
+        etag: String? = null,
+        language: String? = null,
+    ): Response {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", userAgent)
+            .apply {
+                if (token != null) header("Authorization", "Bearer $token")
+                if (etag != null) header("If-Match", etag)
+                if (language != null) header("Accept-Language", language)
+            }
+            .method(method, json?.toRequestBody(JSON))
+            .build()
+        val response = http.newCall(request).await()
+        if (!response.isSuccessful) throw withContext(Dispatchers.IO) { response.use { error(it) } }
+        return response
+    }
+
+    private suspend fun <T> Response.decode(strategy: DeserializationStrategy<T>): Fetched<T> =
+        withContext(Dispatchers.IO) { use { read(it, strategy) } }
+
     private fun url(vararg segments: String, query: HttpUrl.Builder.() -> Unit = {}): HttpUrl =
         base.newBuilder().apply {
             segments.forEach { addPathSegment(it) }
@@ -119,17 +175,15 @@ class FernseherApi(
     }
 
     private fun error(response: Response): ApiException {
-        val message = runCatching {
-            ApiJson.decodeFromString(ErrorBody.serializer(), response.body.string()).error.message
-        }.getOrNull()
-        return ApiException(response.code, message ?: response.message.ifEmpty { "error" })
+        val detail = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), response.body.string()).error }.getOrNull()
+        return ApiException(response.code, detail?.message?.ifEmpty { null } ?: response.message.ifEmpty { "error" }, detail?.code)
     }
 
     @Serializable
     private data class ErrorBody(val error: ErrorDetail)
 
     @Serializable
-    private data class ErrorDetail(val status: Int = 0, val message: String = "")
+    private data class ErrorDetail(val status: Int = 0, val message: String = "", val code: String? = null)
 
     companion object {
         val PRODUCTION: HttpUrl = "https://televisor.networkxxiii.de/api/v1/".toHttpUrl()
