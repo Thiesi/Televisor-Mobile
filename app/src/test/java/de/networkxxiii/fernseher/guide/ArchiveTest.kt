@@ -77,8 +77,11 @@ class ArchiveTest {
         repeat(2) { tag(GuideTags.DAY_BEFORE).performClick() } // the 8th is synced, the 7th is not
         waitForTag(programmeTag(FakeArchive.id(7)))
         tag(GuideTags.DAY).assertIsDisplayed()
-        repeat(4) { tag(GuideTags.DAY_BEFORE).performClick() }
-        waitForTag(programmeTag(FakeArchive.id(3)))
+        // Each day waited for: a day passed over quickly is (rightly) not fetched at all.
+        for (d in 6 downTo 3) {
+            tag(GuideTags.DAY_BEFORE).performClick()
+            waitForTag(programmeTag(FakeArchive.id(d)))
+        }
         tag(GuideTags.DAY_BEFORE).assertIsNotEnabled()
         assertEquals("one request a day", (3..7).map { "/api/v1/days/2026-12-%02d".format(it) }.reversed(), fake.days.toList())
     }
