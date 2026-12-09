@@ -29,7 +29,7 @@ fun ComponentSheet() {
         verticalArrangement = Arrangement.spacedBy(Spacing.L),
     ) {
         Heading("Typografie · Type")
-        Text("Fernseher", style = MaterialTheme.typography.headlineLarge)
+        Text("Televisor", style = MaterialTheme.typography.headlineLarge)
         Text("Heute Abend · Tonight", style = MaterialTheme.typography.titleMedium)
         Text(
             "Ein Satz in Outfit, wie Beschreibungen und Hinweise. Äöü ß – „Anführung“.",

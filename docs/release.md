@@ -26,9 +26,9 @@ nothing secret is needed for it.
 ## Each release
 
 1. Take the bundle from the CI run of the commit you want to ship: the artifact
-   `fernseher-unsigned-release-aab` holds `app-release.aab` and `mapping.txt`.
+   `televisor-unsigned-release-aab` holds `app-release.aab` and `mapping.txt`.
    ```sh
-   gh run download <run-id> -n fernseher-unsigned-release-aab
+   gh run download <run-id> -n televisor-unsigned-release-aab
    ```
 2. Sign it with the upload key (jarsigner comes with every JDK):
    ```sh

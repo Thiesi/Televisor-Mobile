@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         // Permanent after the first Play upload (docs/plan.md, "Name and ID"). Debug adds ".debug".
-        applicationId = "de.networkxxiii.fernseher"
+        applicationId = "de.networkxxiii.televisor"
         minSdk = 26
         targetSdk = 36
         versionCode = 2

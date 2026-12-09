@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Fernseher</string>
+    <string name="app_name" translatable="false">Televisor</string>
     <string name="network_name" translatable="false">NETWORK XXIII</string>
     <string name="tagline">Das Fernsehprogramm ohne Werbung und ohne Tracking.</string>
 
@@ -15,7 +15,7 @@
     <!-- Programme data on the device (the website's wording where it has one). -->
     <string name="data_stale">Die Programmdaten wurden zuletzt am %1$s aktualisiert. Sie sind möglicherweise veraltet.</string>
     <string name="data_none">Es sind noch keine Programmdaten eingegangen.</string>
-    <string name="data_offline">Keine Verbindung zu Fernseher.</string>
+    <string name="data_offline">Keine Verbindung zu Televisor.</string>
     <string name="data_heading">Programmdaten</string>
     <string name="data_as_of">Stand der Programmdaten</string>
     <string name="data_synced">Zuletzt abgeglichen</string>
@@ -26,8 +26,8 @@
     <string name="sync_now">Jetzt abgleichen</string>
     <string name="sync_running">Wird abgeglichen …</string>
     <string name="sync_failed_offline">Der letzte Abgleich ging nicht: keine Verbindung.</string>
-    <string name="sync_failed_busy">Der letzte Abgleich ging nicht: Fernseher hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>
-    <string name="sync_failed_server">Der letzte Abgleich ging nicht: Fernseher hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
+    <string name="sync_failed_busy">Der letzte Abgleich ging nicht: Televisor hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>
+    <string name="sync_failed_server">Der letzte Abgleich ging nicht: Televisor hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
 
     <!-- Now -->
     <string name="now_nothing">Für diese Zeit gibt es keine Programmdaten.</string>
@@ -93,7 +93,7 @@
     <string name="programme_geo">nur in %1$s</string>
     <string name="programme_no_media">(Noch) nicht in der Mediathek gefunden.</string>
     <string name="programme_reviews">Kritiken</string>
-    <string name="programme_reviews_note">Gefunden über Titel und Jahr. Die Kritiken stammen von den jeweiligen Seiten; Fernseher verlinkt sie nur.</string>
+    <string name="programme_reviews_note">Gefunden über Titel und Jahr. Die Kritiken stammen von den jeweiligen Seiten; Televisor verlinkt sie nur.</string>
     <string name="programme_other_airings">Weitere Ausstrahlungen</string>
     <string name="programme_no_other_airing">Keine weitere Ausstrahlung in den Programmdaten.</string>
     <string name="programme_no_later_airing">Keine spätere Ausstrahlung in den Programmdaten.</string>
@@ -133,7 +133,7 @@
     <string name="settings_variant">Regionalprogramm von %1$s</string>
     <string name="archive_loading">Der Tag kommt aus dem Archiv …</string>
     <string name="archive_offline">Ältere Tage liegen nicht auf dem Gerät; ohne Verbindung lässt sich dieser Tag nicht laden.</string>
-    <string name="archive_busy">Fernseher hat gerade zu viele Anfragen. Bitte gleich noch einmal versuchen.</string>
+    <string name="archive_busy">Televisor hat gerade zu viele Anfragen. Bitte gleich noch einmal versuchen.</string>
     <string name="archive_failed">Dieser Tag ließ sich gerade nicht laden.</string>
     <string name="search_all">Alles</string>
     <string name="search_past">Archiv</string>
@@ -160,7 +160,7 @@
     <string name="planner_mode_live">Lieber Fernsehen</string>
     <string name="planner_mode_mediathek">Lieber Mediathek</string>
     <string name="planner_working">Der Plan wird erstellt …</string>
-    <string name="planner_offline">Für den Plan braucht Fernseher eine Verbindung.</string>
+    <string name="planner_offline">Für den Plan braucht Televisor eine Verbindung.</string>
     <string name="planner_failed">Der Plan ließ sich gerade nicht erstellen.</string>
     <string name="planner_last">Unten der Plan vom %1$s.</string>
     <string name="planner_conflicts">Deine Vormerkungen überschneiden sich (%1$s×). Der Plan unten weicht, wo es geht, auf Wiederholungen oder die Mediathek aus.</string>

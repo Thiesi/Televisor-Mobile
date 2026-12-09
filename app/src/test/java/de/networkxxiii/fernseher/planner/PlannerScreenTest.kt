@@ -156,7 +156,7 @@ class PlannerScreenTest {
         settings.setPicks(listOf(Pick(3)))
         tag(Tab.Planner.navTag).performClick()
         waitForTag(PlannerTags.FAILED)
-        compose.onNode(hasText("Für den Plan braucht Fernseher eine Verbindung.", substring = true)).assertExists()
+        compose.onNode(hasText("Für den Plan braucht Televisor eine Verbindung.", substring = true)).assertExists()
         compose.onAllNodes(hasTestTag(PlannerTags.TV)).assertCountEquals(0)
     }
 

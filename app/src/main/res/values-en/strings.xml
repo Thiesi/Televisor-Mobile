@@ -11,7 +11,7 @@
 
     <string name="data_stale">The programme data was last updated on %1$s. It may be out of date.</string>
     <string name="data_none">No programme data has been received yet.</string>
-    <string name="data_offline">No connection to Fernseher.</string>
+    <string name="data_offline">No connection to Televisor.</string>
     <string name="data_heading">Programme data</string>
     <string name="data_as_of">Programme data as of</string>
     <string name="data_synced">Last synced</string>
@@ -22,8 +22,8 @@
     <string name="sync_now">Sync now</string>
     <string name="sync_running">Syncing …</string>
     <string name="sync_failed_offline">The last sync didn’t work: no connection.</string>
-    <string name="sync_failed_busy">The last sync didn’t work: Fernseher had too many requests. Please try again later.</string>
-    <string name="sync_failed_server">The last sync didn’t work: Fernseher didn’t answer properly. Please try again later.</string>
+    <string name="sync_failed_busy">The last sync didn’t work: Televisor had too many requests. Please try again later.</string>
+    <string name="sync_failed_server">The last sync didn’t work: Televisor didn’t answer properly. Please try again later.</string>
 
     <string name="now_nothing">There is no programme data for this time.</string>
     <string name="now_gap">No programme data</string>
@@ -84,7 +84,7 @@
     <string name="programme_geo">only in %1$s</string>
     <string name="programme_no_media">Not found in the Mediathek (yet).</string>
     <string name="programme_reviews">Reviews</string>
-    <string name="programme_reviews_note">Found by title and year. The reviews are the sites’ own; Fernseher only links to them.</string>
+    <string name="programme_reviews_note">Found by title and year. The reviews are the sites’ own; Televisor only links to them.</string>
     <string name="programme_other_airings">Other airings</string>
     <string name="programme_no_other_airing">No other airing in the programme data.</string>
     <string name="programme_no_later_airing">No later airing in the programme data.</string>
@@ -124,7 +124,7 @@
     <string name="settings_variant">Regional programme of %1$s</string>
     <string name="archive_loading">Fetching the day from the archive …</string>
     <string name="archive_offline">Older days are not kept on the device; without a connection this day can’t be loaded.</string>
-    <string name="archive_busy">Fernseher has too many requests just now. Please try again in a moment.</string>
+    <string name="archive_busy">Televisor has too many requests just now. Please try again in a moment.</string>
     <string name="archive_failed">This day couldn’t be loaded just now.</string>
     <string name="search_all">Everything</string>
     <string name="search_past">Archive</string>
@@ -151,7 +151,7 @@
     <string name="planner_mode_live">Prefer TV</string>
     <string name="planner_mode_mediathek">Prefer Mediathek</string>
     <string name="planner_working">Making the plan …</string>
-    <string name="planner_offline">Fernseher needs a connection to make the plan.</string>
+    <string name="planner_offline">Televisor needs a connection to make the plan.</string>
     <string name="planner_failed">The plan couldn’t be made just now.</string>
     <string name="planner_last">Below is the plan from %1$s.</string>
     <string name="planner_conflicts">Your picks overlap (%1$s×). The plan below moves them to reruns or the Mediathek where it can.</string>

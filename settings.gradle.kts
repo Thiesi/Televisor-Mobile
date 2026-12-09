@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Fernseher"
+rootProject.name = "Televisor"
 include(":app")
 include(":core:ui")
 include(":core:api")

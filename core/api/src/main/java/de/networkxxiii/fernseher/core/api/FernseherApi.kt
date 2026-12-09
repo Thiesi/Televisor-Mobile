@@ -36,13 +36,13 @@ val ApiJson = Json {
 
 /**
  * Fernseher's read-only API v1. Nothing personal is sent: no account, no cookie, no identifier beyond
- * the User-Agent "Fernseher-Android/<version>". Network failures throw [IOException]; error answers
+ * the User-Agent "Televisor-Android/<version>". Network failures throw [IOException]; error answers
  * throw [ApiException].
  */
 class FernseherApi(
     private val http: OkHttpClient,
     private val base: HttpUrl = PRODUCTION,
-    private val userAgent: String = "Fernseher-Android",
+    private val userAgent: String = "Televisor-Android",
 ) {
     suspend fun info(etag: String? = null): Fetched<ApiInfo> = get(url(), etag, ApiInfo.serializer())
 

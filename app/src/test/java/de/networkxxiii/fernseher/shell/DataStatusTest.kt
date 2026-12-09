@@ -86,7 +86,7 @@ class NoDataTest {
         compose.waitUntil(5_000) {
             runCatching {
                 compose.onNodeWithTag(DataTags.STALE)
-                    .assertTextContains("Es sind noch keine Programmdaten eingegangen. Keine Verbindung zu Fernseher.")
+                    .assertTextContains("Es sind noch keine Programmdaten eingegangen. Keine Verbindung zu Televisor.")
             }.isSuccess
         }
     }

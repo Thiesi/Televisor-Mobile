@@ -38,7 +38,7 @@ jobs:
             core/*/src/test/screenshots/*_actual.png
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: fernseher-debug-apk
+          name: televisor-debug-apk
           retention-days: 7
           path: app/build/outputs/apk/debug/app-debug.apk
       # The unsigned release bundle for Play: the owner signs it locally with the upload key, which never
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.event_name == 'push'
         with:
-          name: fernseher-unsigned-release-aab
+          name: televisor-unsigned-release-aab
           if-no-files-found: error
           retention-days: 30
           path: |

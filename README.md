@@ -1,6 +1,6 @@
-# Fernseher for Android
+# Televisor for Android
 
-The NETWORK XXIII TV guide for Android phones and Android TV, backed by the Fernseher website at <https://fernseher.networkxxiii.de> and its public JSON API (`/api/v1/`).
+The NETWORK XXIII TV guide for Android phones and Android TV, backed by the Televisor website at <https://televisor.networkxxiii.de> and its public JSON API (`/api/v1/`). Until December 2026 it was called Fernseher.
 
 No ads, no tracking, no third-party SDKs. It works without an account; signing in only adds sync with the website.
 

@@ -1,12 +1,12 @@
-# Fernseher for Android: build plan
+# Televisor for Android: build plan
 
 **Status:** version 1.3, 2026-12-09. M0 done on 2026-12-09 (started 2026-12-07 on the owner's go). M2 started on 2026-12-09 (owner's go). The server side (the JSON API, milestone M1) is built and live.
 **Approval:** each milestone starts only when Thiesi, the owner, says so.
-**Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Fernseher website's repo and requested from its developer.
+**Ownership:** this file belongs to the app's developer and is kept up to date with each slice. Server-side work (the API) is done in the Televisor website's repo and requested from its developer.
 
 ## 1. Goal
 
-A native Android app for phones and Android TV, backed by Fernseher. The aim: "probably the first *really* useful Android EPG app". German EPG apps today are mostly ad-funded magazine apps. Fernseher already has what they lack:
+A native Android app for phones and Android TV, backed by Televisor. The aim: "probably the first *really* useful Android EPG app". German EPG apps today are mostly ad-funded magazine apps. Televisor already has what they lack:
 
 - no ads, no tracking, no third-party SDKs;
 - your own line-up, regional variants and hidden genres;
@@ -30,7 +30,7 @@ These carry over from the website and the station. They are not up for trade-off
 2. **Built so other people *could* use it**, even if no one ever does. That includes Android TV, which is tested on emulators.
 3. **Only reliable data gets a colour or a link**, as on the website.
 4. **No tracking and no third-party SDKs.** No Firebase, no analytics, no crash reporters that phone home. Reminders are local alarms, so no push is needed.
-5. **No live TV through Fernseher.** Passing on DVB reception would be rebroadcasting. The broadcasters' own public live streams may be *linked*, like the Mediathek.
+5. **No live TV through Televisor.** Passing on DVB reception would be rebroadcasting. The broadcasters' own public live streams may be *linked*, like the Mediathek.
 6. **No broadcaster logos or names in the app's branding.** Nothing should look like an official ARD or ZDF app. Channel names as plain text in the guide are fine, as on the website.
 7. **Station design rules** (NETWORK XXIII's DESIGN.md):
    - dark only ("Raza");
@@ -48,12 +48,12 @@ These carry over from the website and the station. They are not up for trade-off
 | Android TV | In scope | 2026-12-05 |
 | Account | Optional; the app works without one | 2026-12-05 |
 | Stack | Native Kotlin + Jetpack Compose (Material 3); Compose for TV (`androidx.tv`) for TV. minSdk 26, target/compileSdk 36. OkHttp, kotlinx.serialization, coroutines/Flow, DataStore, Keystore-backed vault, Room for the offline cache. No DI framework. | 2026-12-05 |
-| Sign-in | The station's existing login in a Custom Tab, code + PKCE. Fernseher's server exchanges the code and issues its **own** revocable app token. TV: Fernseher's own pairing, final (owner's decision, 2026-12-08), not the login service's device flow: the experience is the same, it is less work, Fernseher's app tokens outlive the login service's refresh tokens, and after pairing nothing depends on the login service. Revisit only if a second station app needs TV sign-in. If the browser is already signed in, the Custom Tab may finish without showing a login page. | 2026-12-05, updated 2026-12-08 |
+| Sign-in | The station's existing login in a Custom Tab, code + PKCE. Televisor's server exchanges the code and issues its **own** revocable app token. TV: Televisor's own pairing, final (owner's decision, 2026-12-08), not the login service's device flow: the experience is the same, it is less work, Televisor's app tokens outlive the login service's refresh tokens, and after pairing nothing depends on the login service. Revisit only if a second station app needs TV sign-in. If the browser is already signed in, the Custom Tab may finish without showing a login page. | 2026-12-05, updated 2026-12-08 |
 | Reminders | Local alarms (AlarmManager / WorkManager), no push | 2026-12-05 |
 | Exact alarms | Ask once, with an explanation; without the permission, reminders may come a few minutes early | 2026-12-05 |
 | Release flow | CI builds an unsigned AAB; the owner signs it locally with the upload key; Play App Signing holds the app key. Signing material never enters the repo, CI or any agent. | 2026-12-05 |
-| Repository | This public repo, `Thiesi/Fernseher-Mobile`, BSD 2-Clause. The API stays in the website's repo. | 2026-12-07 |
-| Name and ID | App name "Fernseher", application ID `de.networkxxiii.fernseher` (permanent after the first Play upload); icon designed in M0 within the station rules | 2026-12-05 |
+| Repository | This public repo, `Thiesi/Televisor-Mobile` (`Thiesi/Fernseher-Mobile` until 2026-12-09; GitHub redirects the old name), BSD 2-Clause. The API stays in the website's repo. | 2026-12-07 |
+| Name and ID | App name "Televisor" (in both languages; a name, not translated), application ID `de.networkxxiii.televisor`, host `televisor.networkxxiii.de`. Until 2026-12-09 the service was "Fernseher" and the app `de.networkxxiii.fernseher`, which went to internal testing in M0.5 and M2.10; the owner chose a new Play app over keeping the old ID (only he had installed it), so the new app has its own app-signing key and the old one is retired. The old host redirects (301/308) to the new one and does not serve App Links. The Kotlin packages and the namespace stay `de.networkxxiii.fernseher` (invisible, independent of the ID). Icon designed in M0 within the station rules. | 2026-12-05, renamed 2026-12-09 |
 | Play account | Personal developer account. Google's closed-test rule (12 testers, 14 continuous days before the first production release) applies if the account was created after 13 November 2023; to be checked in M0, and M7 planned around it. | 2026-12-05 |
 | Toolchain | The one ChitChat Mobile runs in CI: Gradle 8.13, AGP 8.13.2, Kotlin 2.3.21, Compose BOM 2026.06.01, JDK 17. AGP 8.13 supports SDK 36 at most, so SDK, AGP and Kotlin move together. | 2026-12-07 |
 | Module layout | `app`, `tv`, `core:api`, `core:data`, `core:ui`. Features are packages inside `app` and `tv`, not modules of their own: the phone and the TV share data and tokens, not screens. A module is created when its first code arrives. | 2026-12-07 |
@@ -61,7 +61,7 @@ These carry over from the website and the station. They are not up for trade-off
 | Backup | Only the settings file (`settings.xml`: line-up, hidden genres, picks and the planning preference). The cache is refilled by sync; the sign-in token is never backed up. On since M2.8. | 2026-12-09 |
 | Offline cache | Whole broadcast days in Room, stored as the API delivers them. It is a cache: a schema change drops it and the next sync refills it. Sync when the app comes to the front if the last complete sync is older than 30 minutes, on pull-to-refresh, and daily in the background (WorkManager, network required). The stale notice follows the website: the last EPG grab known to the device is more than 6 hours old. | 2026-12-09 |
 | Planner | The plan is the server's (`POST plan`); the app stores only the picks (the website's selection code) and the preference, and keeps the last plan as a cache outside the backup. | 2026-12-09 |
-| App icon | The website's Fernseher mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
+| App icon | The website's Televisor mark: a TV set in steel blue with its power lamp lit red, on the panel colour, as an adaptive icon with a themed one-colour variant. The lit lamp is the station's red lamp ("on, usable now"): one red dot, no glow. Checked with the station's docs. | 2026-12-07 |
 
 ## 4. Open questions
 
@@ -71,7 +71,7 @@ None at the moment. New questions for the owner go here.
 
 ### 5.1 The API (server side, built)
 
-Base URL `https://fernseher.networkxxiii.de/api/v1/`. The OpenAPI schema is at `/api/v1/openapi.json`; contract tests check it in both repos.
+Base URL `https://televisor.networkxxiii.de/api/v1/`. Until the new host answers, the app still asks the former `fernseher.networkxxiii.de`, which then redirects. The OpenAPI schema is at `/api/v1/openapi.json`; contract tests check it in both repos.
 
 - Endpoints: `GET /api/v1/` (index: days available, `archive_first`), `channels`, `genres?lang=`, `days/{date}`, `events/{id}`, `media/{id}/stream[?q=]`, `search?q=&g=[&when=past]`, `POST plan`.
 - Answers set no cookie, carry `X-Fernseher-API: 1`, and errors (429 included) are JSON.
@@ -91,7 +91,7 @@ Base URL `https://fernseher.networkxxiii.de/api/v1/`. The OpenAPI schema is at `
 - **Checks:** `tools/check.sh` is the one gate script, run by CI and by the heavy test runner: unit tests, screenshot comparison, debug and R8 release builds, lint (warnings are errors), unsigned release bundle, licence check, test APK. Emulator journeys run in CI on pinned API 35 and 36 images (`.github/scripts/pin_emulator_image.py`), in UTC.
 - **Offline cache:** Room, about 10,000 programmes per week.
 - **Streams:** an `ACTION_VIEW` intent with the stream URL and its video MIME type, so the user's player opens it (VLC, mpv, the system player). For arte and ZDF the API returns the all-language HLS master; for others, the best MP4.
-- **Links:** App Links for `https://fernseher.networkxxiii.de/event/…` and `/channel/…` open in the app when it is installed (M3).
+- **Links:** App Links for `https://televisor.networkxxiii.de/event/…` and `/channel/…` open in the app when it is installed (M3).
 
 ## 6. Milestones
 
@@ -155,7 +155,7 @@ Each slice is one reviewable piece. A slice is done when it is committed with te
 |---|---|---|
 | 6.1 | `tv` module: Compose for TV shell, D-pad focus everywhere, Leanback launcher entry, banner art | Runs on the Android TV and Google TV emulators |
 | 6.2 | TV guide: grid with focus-driven scrolling, programme page, Play hands off to an installed player | Remote-only journey test |
-| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once. Next to the typed code, the TV shows a QR code that opens `https://fernseher.networkxxiii.de/pair?code=…` with the code filled in, so a scan and one tap on the phone sign the TV in. The code only pre-fills the form: the page names the device and the signed-in user confirms, so a planted QR code can't pair silently. Codes: 8 characters without look-alikes (no 0/O, 1/I/L), shown as two groups of four; matching ignores case, spaces and dashes | Pairing test against production, by typed code and by QR code |
+| 6.3 | TV pairing (server part in the website repo): short code on the TV, confirmed at `/pair` on the website, the TV polls for its own app token; codes expire after 10 minutes and work once. Next to the typed code, the TV shows a QR code that opens `https://televisor.networkxxiii.de/pair?code=…` with the code filled in, so a scan and one tap on the phone sign the TV in. The code only pre-fills the form: the page names the device and the signed-in user confirms, so a planted QR code can't pair silently. Codes: 8 characters without look-alikes (no 0/O, 1/I/L), shown as two groups of four; matching ignores case, spaces and dashes | Pairing test against production, by typed code and by QR code |
 | 6.4 | TV reminders as an overlay or notification, if the TV allows it | Emulator check |
 
 ### M7: Public release

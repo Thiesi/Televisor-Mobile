@@ -23,7 +23,7 @@ class FernseherApiTest {
     @Before
     fun start() {
         server.start()
-        api = FernseherApi(OkHttpClient(), server.url("/api/v1/"), userAgent = "Fernseher-Android/test")
+        api = FernseherApi(OkHttpClient(), server.url("/api/v1/"), userAgent = "Televisor-Android/test")
     }
 
     @After
@@ -47,7 +47,7 @@ class FernseherApiTest {
         assertEquals(Instant.parse("2026-12-09T13:05:30Z"), info.body.epgUpdated)
         val request = server.takeRequest()
         assertEquals("/api/v1/", request.url.encodedPath)
-        assertEquals("Fernseher-Android/test", request.headers["User-Agent"])
+        assertEquals("Televisor-Android/test", request.headers["User-Agent"])
         assertNull("no ETag sent the first time", request.headers["If-None-Match"])
         assertNull("nothing personal: no cookie", request.headers["Cookie"])
     }

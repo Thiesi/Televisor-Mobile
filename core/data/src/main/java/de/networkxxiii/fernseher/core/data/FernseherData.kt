@@ -82,7 +82,7 @@ class FernseherData(
                 .build(),
             api = FernseherApi(
                 OkHttpClient.Builder().callTimeout(Duration.ofSeconds(30)).build(),
-                userAgent = "Fernseher-Android/${versionName(context)}",
+                userAgent = "Televisor-Android/${versionName(context)}",
             ),
             settings = Settings(context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)),
             planStore = PlanStore.InFile(java.io.File(context.noBackupFilesDir, "plan.json")),
