@@ -1,5 +1,9 @@
 package de.networkxxiii.fernseher.guide
 
+import de.networkxxiii.fernseher.core.data.Variant
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +83,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -116,8 +121,8 @@ data class ChannelDayView(
 
 /**
  * The website's channel page logic: the day's programmes of [slug]; without a filter, gaps of half an
- * hour or more from the start of the day to the end of the data ([dataEnd]); with one, only the
- * programmes that pass. [hidden] genres drop out first.
+ * hour or more where data could be, from the start of the day or of the data ([dataStart]) to the end
+ * of the data ([dataEnd]); with one, only the programmes that pass. [hidden] genres drop out first.
  */
 fun channelDay(
     dayProgrammes: List<Programme>,
@@ -126,6 +131,7 @@ fun channelDay(
     dataEnd: Instant?,
     filter: Filter,
     hidden: Set<String> = emptySet(),
+    dataStart: Instant? = null,
 ): ChannelDayView {
     val ofChannel = dayProgrammes.filter { it.channel == slug }.sortedBy { it.start }
     val shown = ofChannel.filterNot { Filters.hidden(it, hidden) }
@@ -136,7 +142,8 @@ fun channelDay(
     val items = if (!f.active && ofChannel.isNotEmpty() && dataEnd != null) {
         val end = BroadcastDay.end(day).let { if (dataEnd.isBefore(it)) dataEnd else it }
         val keep = passing.map { it.id }.toSet()
-        withGaps(ofChannel, BroadcastDay.start(day), end).filter { it !is DayItem.Show || it.programme.id in keep }
+        val start = BroadcastDay.start(day).let { if (dataStart != null && dataStart.isAfter(it)) dataStart else it }
+        withGaps(ofChannel, start, end).filter { it !is DayItem.Show || it.programme.id in keep }
     } else {
         passing.map(DayItem::Show)
     }
@@ -159,9 +166,16 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
         list.firstOrNull { c -> c.variants.any { it.slug == s } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The channel's number in the person's line-up; null for a hidden channel (the website shows none). */
+    val number: StateFlow<Int?> = combine(data.lineup, slug) { l, s ->
+        l.firstOrNull { e -> e.variants.any { it.slug == s } }?.number
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
     private val attempt = MutableStateFlow(0)
+
+    private val archiveFirst = data.guide.status.map { it.archiveFirst }.distinctUntilChanged()
 
     /** The day's programmes: from the cache, or for an archive day loading or failed. Null at first. */
     val load: StateFlow<DayLoad?> = combine(day, attempt, ::Pair)
@@ -169,10 +183,12 @@ class ChannelViewModel(app: Application, private val handle: SavedStateHandle) :
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Null until the day's programmes are there. */
-    val view: StateFlow<ChannelDayView?> = combine(load, slug, day, filter, hidden) { l, s, d, f, h ->
+    val view: StateFlow<ChannelDayView?> = combine(combine(load, archiveFirst, ::Pair), slug, day, filter, hidden) { (l, a), s, d, f, h ->
         (l as? DayLoad.Ready)?.programmes?.let { list ->
-            // The end of the data: the website takes the last programme it holds.
-            channelDay(list, s, d, list.maxOfOrNull { it.end }, f, h)
+            // The data's ends, as the website takes them: the last programme it holds, and on the
+            // archive's first day, its first programme (the day holds every channel's).
+            val start = if (d == a) list.minOfOrNull { it.start } else null
+            channelDay(list, s, d, list.maxOfOrNull { it.end }, f, h, start)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -212,6 +228,7 @@ fun ChannelScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val channel by vm.channel.collectAsStateWithLifecycle()
+    val number by vm.number.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
     val load by vm.load.collectAsStateWithLifecycle()
@@ -221,7 +238,7 @@ fun ChannelScreen(
     ChannelContent(
         slug, day, channel, view, filter, genres, status, now,
         onBack = onBack, onDay = vm::show, onVariant = vm::showVariant, onFilter = vm::filter, onProgramme = onProgramme,
-        hidden = hidden, onSettings = onSettings, load = load, onRetry = vm::retry,
+        hidden = hidden, onSettings = onSettings, load = load, onRetry = vm::retry, number = number,
     )
 }
 
@@ -245,6 +262,7 @@ fun ChannelContent(
     onSettings: () -> Unit = {},
     load: DayLoad? = null,
     onRetry: () -> Unit = {},
+    number: Int? = channel?.number,
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -275,12 +293,11 @@ fun ChannelContent(
                 ) {
                     Text("◂", style = MaterialTheme.typography.titleLarge, color = StationColors.Steel)
                 }
+                val dayText = Formats.day(day, lang, today)
                 Text(
-                    stringResource(
-                        R.string.channel_eyebrow,
-                        String.format(java.util.Locale.ROOT, "%02d", channel?.number ?: 0),
-                        Formats.day(day, lang, today),
-                    ).uppercaseForUi(),
+                    number?.let { n ->
+                        stringResource(R.string.channel_eyebrow, String.format(java.util.Locale.ROOT, "%02d", n), dayText)
+                    }.orEmpty().ifEmpty { dayText }.uppercaseForUi(),
                     style = MonoSmall,
                     color = StationColors.TextMuted,
                 )
@@ -290,24 +307,7 @@ fun ChannelContent(
                     modifier = Modifier.semantics { heading() },
                 )
                 if (channel != null && channel.variants.size > 1) {
-                    val label = stringResource(R.string.channel_variants)
-                    FlowRow(
-                        Modifier.semantics { contentDescription = label },
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.S),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.S),
-                    ) {
-                        channel.variants.forEach { v ->
-                            val on = v.slug == slug
-                            InfoChip(
-                                v.name,
-                                Modifier
-                                    .clickable(enabled = !on, role = Role.Tab) { onVariant(v.slug) }
-                                    .semantics { if (on) stateDescription = label }
-                                    .testTag(ChannelTags.variant(v.slug)),
-                                tone = if (on) ChipTone.Steel else ChipTone.Plain,
-                            )
-                        }
-                    }
+                    VariantChips(channel.variants, slug, stringResource(R.string.channel_variants), onVariant, ChannelTags::variant)
                 }
                 val before = day.minusDays(1)
                 val after = day.plusDays(1)
@@ -405,5 +405,40 @@ private fun GapRow(gap: DayItem.Gap) {
             Text("–$to", style = TimeText, color = StationColors.TextMuted)
         }
         Text(stringResource(R.string.guide_channel_nothing), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+    }
+}
+
+/**
+ * A channel's regional variants as a choice of one: TalkBack hears each as selected or not, and every
+ * chip has a 48 dp target.
+ */
+@Composable
+fun VariantChips(
+    variants: List<Variant>,
+    selected: String,
+    label: String,
+    onSelect: (String) -> Unit,
+    tag: (String) -> String,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        modifier
+            .selectableGroup()
+            .semantics { contentDescription = label },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.S),
+    ) {
+        variants.forEach { v ->
+            val on = v.slug == selected
+            Box(
+                // The target is the whole 48 dp box, not only the chip drawn inside it.
+                Modifier
+                    .selectable(selected = on, role = Role.RadioButton) { if (!on) onSelect(v.slug) }
+                    .testTag(tag(v.slug))
+                    .minimumInteractiveComponentSize(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                InfoChip(v.name, tone = if (on) ChipTone.Steel else ChipTone.Plain)
+            }
+        }
     }
 }

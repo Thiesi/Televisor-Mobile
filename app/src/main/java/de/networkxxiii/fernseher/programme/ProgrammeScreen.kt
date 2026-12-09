@@ -94,8 +94,15 @@ object ProgrammeTags {
     const val AIRINGS = "programme_airings"
     fun play(media: Long) = "programme_play_$media"
     fun open(media: Long) = "programme_open_$media"
+    const val EARLIER = "programme_earlier"
+    const val CHANNEL = "programme_channel"
     fun airing(event: Long) = "programme_airing_$event"
+    fun review(site: String) = "programme_review_$site"
 }
+
+/** The website shows the newest ten earlier airings; the API sends up to fifty. */
+private const val EARLIER_SHOWN = 10
+private const val EARLIER_CAP = 50
 
 /** Why the details from the server are missing. */
 enum class DetailError { Offline, NotFound, RateLimited, Server }
@@ -269,7 +276,9 @@ fun ProgrammeContent(
     val today = BroadcastDay.of(now)
     val detail = (details as? Details.Loaded)?.detail
     val basics = detail?.basics() ?: cached?.basics()
-    fun moment(t: Instant) = Formats.day(BroadcastDay.of(t), lang, today) + " " + Formats.hm(t)
+    // Shown dates are calendar days in Berlin, as on the website (00:30 on Thursday says Thursday);
+    // the broadcast day only picks the channel page's day.
+    fun moment(t: Instant) = Formats.moment(t, lang, now)
 
     Column(
         Modifier
@@ -298,7 +307,7 @@ fun ProgrammeContent(
             Text(
                 listOf(
                     names[basics.channel] ?: basics.channel,
-                    Formats.day(day, lang, today),
+                    Formats.day(Formats.calendarDay(basics.start), lang, Formats.calendarDay(now)),
                     Formats.hm(basics.start) + "–" + Formats.hm(basics.end),
                     pluralStringResource(R.plurals.programme_minutes, minutes, minutes),
                 ).joinToString(" · ").uppercaseForUi(),
@@ -307,6 +316,7 @@ fun ProgrammeContent(
                 modifier = Modifier
                     .heightIn(min = 32.dp)
                     .clickable(role = Role.Button) { onChannel(basics.channel, day) }
+                    .testTag(ProgrammeTags.CHANNEL)
                     .padding(vertical = Spacing.Xs),
             )
             Text(
@@ -398,7 +408,7 @@ fun ProgrammeContent(
                         CardHeading(stringResource(R.string.programme_reviews))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S)) {
                             details.detail.reviews.forEach { r ->
-                                StationButton("${r.site} ↗", onClick = { onOpen(r.url) }, kind = ButtonKind.Ghost)
+                                StationButton("${r.site} ↗", onClick = { onOpen(r.url) }, Modifier.testTag(ProgrammeTags.review(r.site)), kind = ButtonKind.Ghost)
                             }
                         }
                         Text(stringResource(R.string.programme_reviews_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
@@ -415,14 +425,26 @@ fun ProgrammeContent(
                     onProgramme = onProgramme,
                     modifier = Modifier.testTag(ProgrammeTags.AIRINGS),
                 )
-                if (details.detail.earlierAirings.isNotEmpty()) {
+                val earlier = details.detail.earlierAirings
+                if (earlier.isNotEmpty()) {
                     AiringsCard(
                         stringResource(R.string.programme_earlier_airings),
-                        details.detail.earlierAirings,
+                        earlier.take(EARLIER_SHOWN),
                         empty = "",
                         names = names,
                         moment = ::moment,
                         onProgramme = onProgramme,
+                        modifier = Modifier.testTag(ProgrammeTags.EARLIER),
+                        // The website's note; the API sends at most EARLIER_CAP, so beyond that "50+".
+                        note = if (earlier.size > EARLIER_SHOWN) {
+                            stringResource(
+                                R.string.programme_earlier_newest,
+                                EARLIER_SHOWN.toString(),
+                                if (earlier.size >= EARLIER_CAP) "$EARLIER_CAP+" else earlier.size.toString(),
+                            )
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -508,6 +530,7 @@ private fun AiringsCard(
     moment: (Instant) -> String,
     onProgramme: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    note: String? = null,
 ) {
     StationCard(modifier.fillMaxWidth()) {
         CardHeading(heading)
@@ -538,5 +561,6 @@ private fun AiringsCard(
                 }
             }
         }
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
     }
 }

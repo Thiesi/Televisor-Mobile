@@ -116,6 +116,7 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
                 status, now, onRefresh,
                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                 onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onSettings = toSettings,
             )
         }
         composable<ChannelRoute> {

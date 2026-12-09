@@ -42,6 +42,13 @@ class ChannelDayTest {
     }
 
     @Test
+    fun onTheFirstDayOfTheDataTheGapsStartWhereTheDataStarts() {
+        // The website: gaps from max(start of day, first programme it holds).
+        val v = channelDay(programmes, "zdf", day, dataEnd, Filter(), dataStart = at("06:00"))
+        assertEquals(listOf("1", "2", "gap 10:30", "3", "4", "gap 13:00"), kinds(v))
+    }
+
+    @Test
     fun aChosenGenreLeavesOutTheUnknownAndTheGaps() {
         val v = channelDay(programmes, "zdf", day, dataEnd, Filter(chosen = setOf("news")))
         assertEquals(listOf("1", "4"), kinds(v))

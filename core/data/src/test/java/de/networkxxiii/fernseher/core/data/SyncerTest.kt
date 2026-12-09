@@ -156,6 +156,9 @@ class SyncerTest {
         val status = repo.status.first()
         assertNull(status.lastSync)
         assertTrue("no complete sync yet, so the data may be old", status.isStale(now))
+        // The index's days and the archive's start are kept, so the stored days can be reached.
+        assertEquals(listOf(day("2026-12-08"), day("2026-12-09"), day("2026-12-10")), status.days)
+        assertEquals(day("2026-12-03"), status.archiveFirst)
     }
 
     @Test

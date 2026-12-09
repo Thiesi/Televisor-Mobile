@@ -2,8 +2,10 @@ package de.networkxxiii.fernseher.core.api
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -132,13 +134,20 @@ data class ApiSearchResult(val events: List<ApiEvent>, val more: Boolean = false
 /** `2026-12-09T04:00:00Z` and the other ISO 8601 forms `Instant.parse` reads. */
 object InstantIso : KSerializer<Instant> {
     override val descriptor = PrimitiveSerialDescriptor("Instant", PrimitiveKind.STRING)
-    override fun deserialize(decoder: Decoder): Instant = Instant.parse(decoder.decodeString())
+    override fun deserialize(decoder: Decoder): Instant = parsing { Instant.parse(decoder.decodeString()) }
     override fun serialize(encoder: Encoder, value: Instant) = encoder.encodeString(value.toString())
 }
 
 /** `2026-12-09`. */
 object DateIso : KSerializer<LocalDate> {
     override val descriptor = PrimitiveSerialDescriptor("LocalDate", PrimitiveKind.STRING)
-    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+    override fun deserialize(decoder: Decoder): LocalDate = parsing { LocalDate.parse(decoder.decodeString()) }
     override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
+}
+
+/** A malformed date is a malformed answer: callers handle [SerializationException], not the parser's own error. */
+private inline fun <T> parsing(block: () -> T): T = try {
+    block()
+} catch (e: DateTimeParseException) {
+    throw SerializationException("Not an ISO 8601 date: ${e.parsedString}", e)
 }

@@ -3,8 +3,9 @@ package de.networkxxiii.fernseher.core.data
 import java.time.Instant
 
 /**
- * One channel as the user's line-up shows it: [slug] is the regional variant in use; [variants] are all
- * of its variants, the one in use first (search and the planner cover them all, as on the website).
+ * One channel as the user's line-up shows it: [name] is the channel's (as the website's guide shows it,
+ * "NDR" for every NDR variant); [slug] is the regional variant in use; [variants] are all of its
+ * variants, the one in use first (search and the planner cover them all, as on the website).
  */
 data class LineupEntry(
     val key: String,
@@ -37,7 +38,7 @@ object Lineup {
     fun arrange(channels: List<Channel>, spec: String): List<LineupRow> {
         val entries = channels.mapNotNull { c ->
             val v = c.variants.firstOrNull() ?: return@mapNotNull null
-            LineupEntry(c.key, v.slug, v.name, c.number, c.variants)
+            LineupEntry(c.key, v.slug, c.name, c.number, c.variants)
         }
         val bySlug = entries.flatMap { e -> e.variants.map { it.slug to e } }.toMap()
         val placed = mutableListOf<LineupRow>()
@@ -46,7 +47,7 @@ object Lineup {
             val e = bySlug[slug] ?: continue
             if (!used.add(e.key)) continue
             val chosen = e.variants.first { it.slug == slug }
-            placed += LineupRow(e.copy(slug = slug, name = chosen.name, variants = listOf(chosen) + (e.variants - chosen)), hidden)
+            placed += LineupRow(e.copy(slug = slug, variants = listOf(chosen) + (e.variants - chosen)), hidden)
         }
         return placed + entries.filter { it.key !in used }.map { LineupRow(it, false) }
     }

@@ -87,6 +87,13 @@ class FernseherApiTest {
     }
 
     @Test
+    fun aMalformedDateIsAMalformedAnswerNotACrash() = runTest {
+        ok("""{"date":"2026-12-09","start":"gestern","end":"2026-12-10T04:00:00Z","events":[]}""")
+        val error = runCatching { api.day(LocalDate.parse("2026-12-09")) }.exceptionOrNull()
+        assertTrue("callers handle SerializationException: $error", error is kotlinx.serialization.SerializationException)
+    }
+
+    @Test
     fun sendsTheEtagAndUnderstandsNotModified() = runTest {
         server.enqueue(MockResponse.Builder().code(304).build())
         assertEquals(Fetched.NotModified, api.day(LocalDate.parse("2026-12-09"), etag = "\"d1\""))

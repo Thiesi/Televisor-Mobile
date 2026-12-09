@@ -104,6 +104,13 @@ class Syncer(
                 }
             }
 
+            // Which days the index has, and how far the archive reaches, are kept at once: a sync cut
+            // off halfway (the first one takes a while) still leaves the days it stored reachable. The
+            // ETags and the time of the sync wait for a complete run, so nothing claims freshness.
+            if (info != null) {
+                dao.putSync(before.copy(days = days.joinToString(","), archiveFirst = info.archiveFirst?.toEpochDay() ?: before.archiveFirst))
+            }
+
             val known = dao.days().associateBy { it.day }
             for (day in nearestFirst(days)) {
                 val epochDay = day.toEpochDay()

@@ -89,9 +89,10 @@ class NowViewModel(app: Application) : AndroidViewModel(app) {
 
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
-    val programmes: StateFlow<List<Programme>> = window
+    /** Null until the cache has been read (so Now does not show the test card for a moment). */
+    val programmes: StateFlow<List<Programme>?> = window
         .flatMapLatest { from -> data.guide.programmes(from, from.plus(WINDOW)) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
@@ -122,7 +123,9 @@ fun NowScreen(
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
-    val rows = remember(lineup, programmes, now, hidden) { lineup?.let { nowAndNext(it, programmes, now, hidden) } }
+    val rows = remember(lineup, programmes, now, hidden) {
+        lineup?.let { l -> programmes?.let { nowAndNext(l, it, now, hidden) } }
+    }
     NowContent(rows, genres.associateBy { it.code }, status, now, onRefresh, onProgramme)
 }
 

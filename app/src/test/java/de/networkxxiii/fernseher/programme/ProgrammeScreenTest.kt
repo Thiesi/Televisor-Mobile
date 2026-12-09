@@ -132,6 +132,30 @@ class ProgrammeContentTest {
 
     @Test
     @Config(qualifiers = "de")
+    fun afterMidnightTheDateIsTheCalendarDay() {
+        // 00:30 on Thursday belongs to Wednesday's broadcast day; the website still writes Thursday.
+        val night = TestFixtures.at("00:30").plusSeconds(86_400)
+        show(Details.Loaded(detail.copy(start = night, end = night.plusSeconds(3600), removed = night.plusSeconds(6000))))
+        compose.onNodeWithTag(ProgrammeTags.CHANNEL).assertTextContains("DO 10.12.", substring = true)
+        compose.onNodeWithText("Do 10.12. 02:10", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun theNewestTenEarlierAiringsAsOnTheWebsite() {
+        val earlier = (1..12).map { k ->
+            val t = TestFixtures.at("20:15").minusSeconds(k * 86_400L)
+            ApiAiring(t, t.plusSeconds(5400), listOf(900L + k), listOf("zdf"))
+        }
+        show(Details.Loaded(detail.copy(earlierAirings = earlier)))
+        compose.onNodeWithTag(ProgrammeTags.SCREEN).performScrollToNode(hasTestTag(ProgrammeTags.EARLIER))
+        compose.onAllNodes(hasTestTag(ProgrammeTags.airing(910))).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag(ProgrammeTags.airing(911))).assertCountEquals(0)
+        compose.onNodeWithText("Die neuesten 10 von 12 sind aufgeführt.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "de")
     fun aRemovedProgrammeSaysSo() {
         show(Details.Loaded(detail.copy(removed = TestFixtures.at("11:30"))))
         compose.onNodeWithText("aus den Programmdaten entfernt", substring = true).assertIsDisplayed()

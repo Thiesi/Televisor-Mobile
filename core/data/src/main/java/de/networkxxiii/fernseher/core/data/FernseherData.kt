@@ -15,8 +15,12 @@ import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 /**
@@ -38,6 +42,18 @@ class FernseherData(
 
     /** The shown channels in the person's order, with their variants (the default line-up until changed). */
     val lineup: Flow<List<LineupEntry>> = combine(guide.channels, settings.lineupSpec, Lineup::personal)
+
+    /**
+     * Where syncs started from the screens run: the whole process, not a screen, so leaving the app
+     * mid-sync (the first one takes a minute) does not cut it off. The main thread, as a screen's own
+     * scope; the sync moves its work off it.
+     */
+    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+
+    /** Syncs in the background unless the last complete sync is younger than [maxAge] (always without). */
+    fun syncInBackground(maxAge: Duration? = null) {
+        scope.launch { if (maxAge != null) syncer.syncIfDue(maxAge) else syncer.sync() }
+    }
 
     /** Every channel as shown or hidden, for the settings. */
     val lineupRows: Flow<List<LineupRow>> = combine(guide.channels, settings.lineupSpec, Lineup::arrange)

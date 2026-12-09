@@ -87,6 +87,7 @@ object SearchTags {
     const val ARCHIVE_NOTE = "search_archive_note"
     const val ARCHIVE_LOADING = "search_archive_loading"
     const val ARCHIVE_FAILED = "search_archive_failed"
+    const val ARCHIVE_RETRY = "search_archive_retry"
     val FILTER = FilterTags("search")
     fun day(d: LocalDate) = "search_day_${d.toEpochDay()}"
 }
@@ -339,7 +340,7 @@ private fun ArchiveSearchState(archive: ArchiveSearch?, first: LocalDate?, lang:
                 SyncError.Server -> R.string.search_archive_failed
             }
             Notice(stringResource(text), Modifier.fillMaxWidth(), warning = archive.error != SyncError.Offline)
-            StationButton(stringResource(R.string.programme_retry), onRetry, kind = ButtonKind.Secondary)
+            StationButton(stringResource(R.string.programme_retry), onRetry, Modifier.testTag(SearchTags.ARCHIVE_RETRY), kind = ButtonKind.Secondary)
         }
         else -> Unit
     }

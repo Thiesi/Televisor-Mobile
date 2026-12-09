@@ -65,6 +65,7 @@ object GuideTags {
     const val DAY_BEFORE = "guide_day_before"
     const val DAY_AFTER = "guide_day_after"
     const val TODAY = "guide_today"
+    const val HIDDEN = "guide_hidden"
     const val VIEW_GRID = "guide_view_grid"
     const val VIEW_LIST = "guide_view_list"
     fun channel(slug: String) = "guide_channel_$slug"
@@ -77,6 +78,7 @@ fun GuideScreen(
     onRefresh: () -> Unit,
     onChannel: (String, LocalDate) -> Unit = { _, _ -> },
     onProgramme: (Long) -> Unit = {},
+    onSettings: () -> Unit = {},
     vm: GuideViewModel = viewModel(),
 ) {
     LaunchedEffect(now) { vm.follow(BroadcastDay.of(now)) }
@@ -103,6 +105,7 @@ fun GuideScreen(
         onView = vm::show,
         onChannel = onChannel,
         onProgramme = onProgramme,
+        onSettings = onSettings,
     )
 }
 
@@ -124,6 +127,7 @@ fun GuideContent(
     onView: (GuideView) -> Unit,
     onChannel: (String, LocalDate) -> Unit = { _, _ -> },
     onProgramme: (Long) -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -202,6 +206,11 @@ fun GuideContent(
                 )
             }
             StaleNotice(status, now)
+            // The website's note: what hidden genres left out of the day (a gap in the grid).
+            val gone = remember(channels, hidden) {
+                channels?.sumOf { c -> c.programmes.count { Filters.hidden(it, hidden) } } ?: 0
+            }
+            HiddenNote(gone, hidden, genres.values.toList(), onSettings, Modifier.testTag(GuideTags.HIDDEN))
         }
 
         val pull = rememberPullToRefreshState()

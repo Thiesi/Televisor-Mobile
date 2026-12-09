@@ -54,6 +54,7 @@ import de.networkxxiii.fernseher.core.ui.StationButton
 import de.networkxxiii.fernseher.core.ui.StationCheckbox
 import de.networkxxiii.fernseher.core.ui.StationColors
 import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import de.networkxxiii.fernseher.guide.VariantChips
 import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.shell.DataSection
 import de.networkxxiii.fernseher.shell.Tab
@@ -261,26 +262,11 @@ private fun ChannelRow(
         ) {
             Text(name, style = MaterialTheme.typography.bodyLarge)
             if (e.variants.size > 1) {
-                val label = stringResource(R.string.settings_variant, name)
-                val chosen = stringResource(R.string.settings_variant_chosen)
-                FlowRow(
-                    Modifier.semantics { contentDescription = label },
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.Xs),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.Xs),
-                ) {
-                    // A stable order (the website sorts them by slug), whichever is in use.
-                    e.variants.sortedBy { it.slug }.forEach { v ->
-                        val on = v.slug == e.slug
-                        InfoChip(
-                            v.name,
-                            Modifier
-                                .clickable(enabled = !on, role = Role.RadioButton) { onVariant(v.slug) }
-                                .semantics { if (on) stateDescription = chosen }
-                                .testTag(SettingsTags.variant(v.slug)),
-                            tone = if (on) ChipTone.Steel else ChipTone.Plain,
-                        )
-                    }
-                }
+                // A stable order (the website sorts them by slug), whichever is in use.
+                VariantChips(
+                    e.variants.sortedBy { it.slug }, e.slug, stringResource(R.string.settings_variant, name), onVariant,
+                    SettingsTags::variant,
+                )
             }
         }
         StationCheckbox(

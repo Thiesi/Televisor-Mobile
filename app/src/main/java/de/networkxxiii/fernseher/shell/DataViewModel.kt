@@ -15,7 +15,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /** The state of the device's programme data, and the two ways to sync it from the screens. */
 class DataViewModel(app: Application) : AndroidViewModel(app) {
@@ -29,12 +28,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */
     fun syncIfDue() {
-        viewModelScope.launch { data.syncer.syncIfDue(SYNC_ON_START_AFTER) }
+        data.syncInBackground(SYNC_ON_START_AFTER)
     }
 
     /** Pull to refresh, or the button in the settings. */
     fun refresh() {
-        viewModelScope.launch { data.guide.refresh() }
+        data.syncInBackground()
     }
 
     companion object {

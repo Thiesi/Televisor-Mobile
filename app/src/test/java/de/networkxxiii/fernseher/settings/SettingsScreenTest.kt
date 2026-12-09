@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -20,6 +21,7 @@ import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.TestFixtures
 import de.networkxxiii.fernseher.core.data.Settings
 import de.networkxxiii.fernseher.guide.GuideTags
+import de.networkxxiii.fernseher.guide.HIDDEN_CHANGE
 import de.networkxxiii.fernseher.guide.programmeTag
 import de.networkxxiii.fernseher.now.NowTags
 import de.networkxxiii.fernseher.search.SearchTags
@@ -64,6 +66,7 @@ class SettingsScreenTest {
         compose.onNodeWithTag(Tab.Guide.navTag).performClick()
         compose.onAllNodes(hasTestTag(programmeTag(1))).assertCountEquals(0)
         compose.onAllNodes(hasTestTag(programmeTag(3))).assertCountEquals(1)
+        compose.onNode(hasTestTag(GuideTags.HIDDEN) and hasAnyDescendant(hasText("Nachrichten", substring = true))).assertExists()
         // The list leaves it out.
         compose.onNodeWithTag(GuideTags.VIEW_LIST).performClick()
         compose.onAllNodes(hasTestTag(programmeTag(1))).assertCountEquals(0)
@@ -74,7 +77,7 @@ class SettingsScreenTest {
         compose.onAllNodes(hasTestTag(SearchTags.FILTER.choose("news"))).assertCountEquals(0)
         // "Change" leads back to the settings, where the genre can be shown again.
         compose.onNodeWithTag(SearchTags.SCREEN).performScrollToNode(hasTestTag(SearchTags.HIDDEN))
-        compose.onNode(hasText("Ändern", ignoreCase = true)).performClick()
+        compose.onNodeWithTag(HIDDEN_CHANGE).performClick()
         scrollTo(SettingsTags.SHOW_ALL_GENRES)
         compose.onNodeWithTag(SettingsTags.SHOW_ALL_GENRES).performClick()
         compose.onNodeWithTag(Tab.Search.navTag).performClick()
@@ -93,6 +96,10 @@ class SettingsScreenTest {
         compose.onNodeWithTag(Tab.Now.navTag).performClick()
         assertTrue(top(NowTags.row("zdf")) < top(NowTags.row("das-erste")))
         compose.onAllNodes(hasTestTag(NowTags.row("kika"))).assertCountEquals(0)
+        // The channel page numbers the channel as the line-up does.
+        compose.onNodeWithTag(Tab.Guide.navTag).performClick()
+        compose.onNodeWithTag(GuideTags.channel("zdf")).performClick()
+        compose.onNode(hasText("SENDER 01", substring = true)).assertExists()
         // Back to the default.
         settings()
         scrollTo(SettingsTags.RESET_LINEUP)

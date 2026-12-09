@@ -54,6 +54,7 @@ data class Filter(val chosen: Set<String> = emptySet(), val leftOut: Set<String>
 class FilterTags(private val prefix: String) {
     val text = "${prefix}_filter_text"
     val leaveOut = "${prefix}_leave_out"
+    val allGenres = "${prefix}_all_genres"
     fun choose(code: String) = "${prefix}_choose_$code"
     fun leaveOut(code: String) = "${prefix}_leave_out_$code"
 }
@@ -100,6 +101,7 @@ fun FilterPanel(filter: Filter, genres: List<Genre>, onFilter: (Filter) -> Unit,
                 StationButton(
                     stringResource(R.string.filter_all_genres),
                     onClick = { onFilter(filter.copy(chosen = emptySet())) },
+                    Modifier.testTag(tags.allGenres),
                     kind = ButtonKind.Ghost,
                 )
             }
@@ -142,6 +144,9 @@ fun FilterPanel(filter: Filter, genres: List<Genre>, onFilter: (Filter) -> Unit,
     }
 }
 
+/** The hidden note's "change" button (one note per screen). */
+const val HIDDEN_CHANGE = "hidden_change"
+
 /** The website's note under the filters: how many programmes hidden genres left out, and where to change that. */
 @Composable
 fun HiddenNote(count: Int, hidden: Set<String>, genres: List<Genre>, onChange: () -> Unit, modifier: Modifier = Modifier) {
@@ -153,6 +158,6 @@ fun HiddenNote(count: Int, hidden: Set<String>, genres: List<Genre>, onChange: (
             style = MaterialTheme.typography.bodySmall,
             color = StationColors.TextMuted,
         )
-        StationButton(stringResource(R.string.hidden_change), onClick = onChange, kind = ButtonKind.Ghost)
+        StationButton(stringResource(R.string.hidden_change), onClick = onChange, Modifier.testTag(HIDDEN_CHANGE), kind = ButtonKind.Ghost)
     }
 }

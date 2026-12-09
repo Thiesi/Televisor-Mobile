@@ -15,7 +15,7 @@ class LineupTest {
 
     private val channels = listOf(
         Channel("das-erste", 1, "Das Erste", listOf(Variant("das-erste", "Das Erste"))),
-        Channel("ndr-fs-hh", 2, "NDR Hamburg", listOf(Variant("ndr-fs-hh", "NDR Hamburg"), Variant("ndr-fs-nds", "NDR Niedersachsen"))),
+        Channel("ndr-fs-hh", 2, "NDR", listOf(Variant("ndr-fs-hh", "NDR Hamburg"), Variant("ndr-fs-nds", "NDR Niedersachsen"))),
         Channel("empty", 3, "Ohne Varianten", emptyList()),
     )
 
@@ -24,7 +24,7 @@ class LineupTest {
         assertEquals(
             listOf(
                 LineupEntry("das-erste", "das-erste", "Das Erste", 1),
-                LineupEntry("ndr-fs-hh", "ndr-fs-hh", "NDR Hamburg", 2, channels[1].variants),
+                LineupEntry("ndr-fs-hh", "ndr-fs-hh", "NDR", 2, channels[1].variants),
             ),
             Lineup.default(channels),
         )
@@ -86,7 +86,8 @@ class LineupTest {
         assertEquals(listOf(1, 2, 3, 4, 5), shown.map { it.number })
         assertEquals(listOf("ndr-fs-nds", "ndr-fs-hh"), shown[1].variants.map { it.slug })
         assertEquals("ndr-fs-hh", shown[1].key)
-        assertEquals("NDR Niedersachsen", shown[1].name)
+        // The channel's name, as the website's guide shows it; the variant is in the slug.
+        assertEquals("NDR", shown[1].name)
         val rows = Lineup.arrange(site, "zdf.!das-erste")
         assertEquals(listOf("zdf" to false, "das-erste" to true, "ndr-fs-hh" to false), rows.take(3).map { it.entry.key to it.hidden })
         assertEquals(Lineup.default(site), Lineup.personal(site, ""))

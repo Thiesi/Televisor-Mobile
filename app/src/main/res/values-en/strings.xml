@@ -123,7 +123,6 @@
     <string name="settings_up">Move %1$s up</string>
     <string name="settings_down">Move %1$s down</string>
     <string name="settings_variant">Regional programme of %1$s</string>
-    <string name="settings_variant_chosen">chosen</string>
     <string name="archive_loading">Fetching the day from the archive …</string>
     <string name="archive_offline">Older days are not kept on the device; without a connection this day can’t be loaded.</string>
     <string name="archive_busy">Fernseher has too many requests just now. Please try again in a moment.</string>
@@ -139,4 +138,5 @@
         <item quantity="one">only the newest %1$d are shown; narrow it down with the filters</item>
         <item quantity="other">only the newest %1$d are shown; narrow it down with the filters</item>
     </plurals>
+    <string name="programme_earlier_newest">The newest %1$s of %2$s are shown.</string>
 </resources>
