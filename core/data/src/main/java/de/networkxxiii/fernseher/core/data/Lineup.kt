@@ -95,7 +95,14 @@ object Lineup {
  * What a channel shows now and what comes next. [current] is null in a gap in the data, or when what
  * runs is of a hidden genre ([hiddenNow]).
  */
-data class NowAndNext(val channel: LineupEntry, val current: Programme?, val next: Programme?, val hiddenNow: Boolean = false)
+data class NowAndNext(
+    val channel: LineupEntry,
+    val current: Programme?,
+    val next: Programme?,
+    val hiddenNow: Boolean = false,
+    /** When the hidden programme running now ends (a widget changes then). */
+    val hiddenUntil: java.time.Instant? = null,
+)
 
 /**
  * Now and next for each channel of the line-up, from programmes sorted by channel and start (as the
@@ -116,6 +123,6 @@ fun nowAndNext(
         // Hidden genres drop out, as from lists: "next" is the next programme that is not hidden.
         val next = list.firstOrNull { !it.start.isBefore(after) && it != current && !Filters.hidden(it, hidden) }
         val hiddenNow = current != null && Filters.hidden(current, hidden)
-        NowAndNext(entry, current.takeUnless { hiddenNow }, next, hiddenNow)
+        NowAndNext(entry, current.takeUnless { hiddenNow }, next, hiddenNow, current?.end?.takeIf { hiddenNow })
     }
 }

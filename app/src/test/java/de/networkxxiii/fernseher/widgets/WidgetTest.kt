@@ -76,6 +76,21 @@ class WidgetTest {
         val hidden = NowWidgetModel.of(now, lineup, programmes, setOf("news"), emptyList())
         assertTrue(hidden.rows[0].hiddenNow)
         assertNull(hidden.rows[0].next)
+        // The hidden programme's end still changes the row (to a gap).
+        assertEquals(at("13:15"), hidden.nextChange())
+        // Only the rows the widget has room for count: ZDF and arte chosen, room for ZDF only.
+        val oneRow = NowWidgetModel.of(now, lineup, programmes, emptySet(), listOf("zdf", "arte"))
+        assertEquals(at("13:25"), oneRow.nextChange())
+        assertEquals(at("13:40"), oneRow.nextChange(shown = 1))
+    }
+
+    @Test
+    fun atMidnightTomorrowBecomesToday() {
+        val late = at("23:00")
+        val model = PicksWidgetModel.of(late, ApiPlanResult(listOf(live(11, "Spielfilm", "zdf", "20:15", "21:45").let { a ->
+            a.copy(option = a.option!!.copy(start = at("20:15").plusSeconds(86_400), end = at("21:45").plusSeconds(86_400)))
+        })), names)
+        assertEquals(at("00:00").plusSeconds(86_400), model.nextChange())
     }
 
     private fun live(event: Long, title: String, channel: String, from: String, to: String, airing: Long = event) = ApiAssignment(
@@ -190,6 +205,32 @@ class WidgetTest {
         assertEquals(AlarmManager.RTC, alarm.type)
         assertEquals(at("13:25").toEpochMilli() + 1_000, alarm.triggerAtTime)
         Unit
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun onAndroid12TheLauncherGetsAViewForEachSize() = runBlocking {
+        val manager = shadowOf(AppWidgetManager.getInstance(app))
+        val id = manager.createWidget(PicksWidgetProvider::class.java, R.layout.widget_loading)
+        AppWidgetManager.getInstance(app).updateAppWidgetOptions(
+            id,
+            android.os.Bundle().apply {
+                putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(android.util.SizeF(300f, 110f), android.util.SizeF(400f, 90f)))
+            },
+        )
+        Widgets.draw(app, network = false)
+        // Nothing picked: the message, in whichever size the launcher shows.
+        assertTrue(texts(manager.getViewFor(id)).contains(app.getString(R.string.widget_no_picks)))
+        Unit
+    }
+
+    @Test
+    fun aWidgetHeadingOpensItsTab() {
+        val intent = de.networkxxiii.fernseher.shell.OpenRequest.ToTab(de.networkxxiii.fernseher.shell.Tab.Planner).intent(app)
+        assertEquals(
+            de.networkxxiii.fernseher.shell.OpenRequest.ToTab(de.networkxxiii.fernseher.shell.Tab.Planner),
+            de.networkxxiii.fernseher.shell.OpenRequest.from(app, intent),
+        )
     }
 
     @Test

@@ -1,6 +1,10 @@
 package de.networkxxiii.fernseher.widgets
 
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,5 +38,16 @@ class WidgetSetupTest {
         compose.onNodeWithTag(WidgetSetupTags.channel("c1")).performScrollTo().performClick().assertIsOff()
         compose.onNodeWithTag(WidgetSetupTags.DONE).performClick()
         assertEquals(listOf("c2", "c4", "c5", "c6", "c7", "c8", "c9", "c10"), done)
+    }
+
+    @Test
+    fun channelsSinceHiddenDontCountAndDoneWaitsForTheLineUp() {
+        var lineupNow by androidx.compose.runtime.mutableStateOf<List<LineupEntry>?>(null)
+        compose.setContent { FernseherTheme { WidgetSetupContent(lineupNow, (1..8).map { "gone$it" }) {} } }
+        compose.onNodeWithTag(WidgetSetupTags.DONE).assertIsNotEnabled()
+        lineupNow = lineup
+        compose.onNodeWithTag(WidgetSetupTags.DONE).assertIsEnabled()
+        // Eight stored channels, none of them in the line-up any more: a channel can still be chosen.
+        compose.onNodeWithTag(WidgetSetupTags.channel("c1")).performClick().assertIsOn()
     }
 }

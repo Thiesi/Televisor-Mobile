@@ -57,6 +57,9 @@ object WidgetViews {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** How many channel rows "now and next" shows at [heightDp]. */
+    fun nowRows(context: Context, heightDp: Float): Int = fit(context, heightDp, NOW_ROW_DP)
+
     /** "Now and next" at [widthDp] × [heightDp]. */
     fun now(context: Context, model: NowWidgetModel, widthDp: Float, heightDp: Float): RemoteViews {
         val views = frame(context, context.getString(R.string.tab_now), Tab.Now)
@@ -65,7 +68,7 @@ object WidgetViews {
             views.setOnClickPendingIntent(android.R.id.background, tab(context, Tab.Now))
             return views
         }
-        for (row in model.rows.take(fit(context, heightDp, NOW_ROW_DP))) {
+        for (row in model.rows.take(nowRows(context, heightDp))) {
             val r = RemoteViews(context.packageName, R.layout.widget_now_row)
             val current = row.current
             r.setTextViewText(R.id.row_number, row.channel.number.toString())

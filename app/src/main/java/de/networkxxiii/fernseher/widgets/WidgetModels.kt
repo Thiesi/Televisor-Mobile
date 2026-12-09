@@ -1,6 +1,8 @@
 package de.networkxxiii.fernseher.widgets
 
 import de.networkxxiii.fernseher.core.api.ApiPlanResult
+import de.networkxxiii.fernseher.core.data.BroadcastDay
+import de.networkxxiii.fernseher.core.data.Formats
 import de.networkxxiii.fernseher.core.data.LineupEntry
 import de.networkxxiii.fernseher.core.data.NowAndNext
 import de.networkxxiii.fernseher.core.data.Programme
@@ -14,9 +16,12 @@ data class NowWidgetModel(
     /** Genre code to its colour (`#rrggbb`), for the coloured edge; only the five coloured genres. */
     val colours: Map<String, String> = emptyMap(),
 ) {
-    /** When the next row changes: a programme ends or, in a gap, the next one starts. */
-    fun nextChange(): Instant? =
-        rows.flatMap { listOfNotNull(it.current?.end, it.next?.start) }.filter { it.isAfter(now) }.minOrNull()
+    /**
+     * When one of the first [shown] rows changes: a programme ends (a hidden one too) or, in a
+     * gap, the next one starts. Rows the widget has no room for don't count.
+     */
+    fun nextChange(shown: Int = rows.size): Instant? =
+        rows.take(shown).flatMap { listOfNotNull(it.current?.end, it.hiddenUntil, it.next?.start) }.filter { it.isAfter(now) }.minOrNull()
 
     companion object {
         /** At most this many channels: more never fit, and each one adds updates. */
@@ -64,8 +69,15 @@ data class PicksWidgetModel(
         Ready,
     }
 
-    /** When the list changes: an airing starts (its lamp lights) or ends (it leaves). */
-    fun nextChange(): Instant? = items.flatMap { listOf(it.start, it.end) }.filter { it.isAfter(now) }.minOrNull()
+    /**
+     * When the list changes: an airing starts (its lamp lights) or ends (it leaves); and at
+     * midnight in Berlin, when "Tomorrow" becomes "Today".
+     */
+    fun nextChange(): Instant? {
+        val midnight = Formats.calendarDay(now).plusDays(1).atStartOfDay(BroadcastDay.BERLIN).toInstant()
+        val times = items.flatMap { listOf(it.start, it.end) } + listOfNotNull(midnight.takeIf { items.isNotEmpty() })
+        return times.filter { it.isAfter(now) }.minOrNull()
+    }
 
     companion object {
         /** The widget's list from a plan; [names] gives channels' names by slug. */

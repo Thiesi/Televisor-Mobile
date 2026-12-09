@@ -106,10 +106,13 @@ fun WidgetSetupContent(lineup: List<LineupEntry>?, initial: List<String>, onDone
             Text(stringResource(R.string.widget_setup_note, max), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
         }
         val entries = remember(lineup) { lineup.orEmpty() }
+        // Channels since hidden in the line-up don't count against the limit.
+        val keys = remember(entries) { entries.map { it.key }.toSet() }
+        val counted = chosen.count { it in keys }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(entries, key = { it.key }) { e ->
                 val on = e.key in chosen
-                val enabled = on || chosen.size < max
+                val enabled = on || counted < max
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Spacing.L),
                     verticalAlignment = Alignment.CenterVertically,
@@ -136,6 +139,8 @@ fun WidgetSetupContent(lineup: List<LineupEntry>?, initial: List<String>, onDone
             // In the line-up's order, which is also the order the widget shows them in.
             { onDone(entries.map { it.key }.filter { it in chosen }) },
             Modifier.padding(Spacing.L).testTag(WidgetSetupTags.DONE),
+            // Not before the line-up is read: "Done" on an empty list would forget the choice.
+            enabled = lineup != null,
         )
     }
 }

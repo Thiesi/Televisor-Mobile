@@ -77,6 +77,26 @@ object Widgets {
         val data = FernseherData.get(context)
         val now = data.clock.instant()
         val changes = mutableListOf<Instant?>()
+        var failed = true
+        try {
+            drawAll(context, manager, nowIds, pickIds, data, now, network, changes)
+            failed = false
+        } finally {
+            // Always a next drawing, so a failure doesn't leave the widgets standing still.
+            schedule(context, if (failed) now.plus(Duration.ofMinutes(15)) else changes.filterNotNull().minOrNull())
+        }
+    }
+
+    private suspend fun drawAll(
+        context: Context,
+        manager: AppWidgetManager,
+        nowIds: IntArray,
+        pickIds: IntArray,
+        data: FernseherData,
+        now: Instant,
+        network: Boolean,
+        changes: MutableList<Instant?>,
+    ) {
         if (nowIds.isNotEmpty()) {
             val lineup = data.lineup.first()
             val from = now.truncatedTo(ChronoUnit.HOURS)
@@ -87,7 +107,8 @@ object Widgets {
             for (id in nowIds) {
                 val model = NowWidgetModel.of(now, lineup, programmes, hidden, chosen(context, id), colours)
                 manager.updateAppWidget(id, sized(manager, id) { w, h -> WidgetViews.now(context, model, w, h) })
-                changes += model.nextChange()
+                val shown = sizes(manager, id).maxOf { WidgetViews.nowRows(context, it.height) }
+                changes += model.nextChange(shown)
             }
         }
         if (pickIds.isNotEmpty()) {
@@ -102,20 +123,28 @@ object Widgets {
             for (id in pickIds) manager.updateAppWidget(id, sized(manager, id) { w, h -> WidgetViews.picks(context, model, w, h) })
             changes += model.nextChange()
         }
-        schedule(context, changes.filterNotNull().minOrNull())
     }
 
-    /** The views for each size the launcher shows the widget at (Android 12+), else for its portrait size. */
-    private fun sized(manager: AppWidgetManager, id: Int, build: (Float, Float) -> RemoteViews): RemoteViews {
+    /** The sizes (dp) the launcher shows the widget at (Android 12+), else its portrait size. */
+    private fun sizes(manager: AppWidgetManager, id: Int): List<SizeF> {
         val options: Bundle = manager.getAppWidgetOptions(id)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             @Suppress("DEPRECATION")
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-            if (!sizes.isNullOrEmpty()) return RemoteViews(sizes.distinct().take(8).associateWith { build(it.width, it.height) })
+            if (!sizes.isNullOrEmpty()) return sizes.distinct().take(8)
         }
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)
-        return build(width.toFloat(), height.toFloat())
+        return listOf(SizeF(width.toFloat(), height.toFloat()))
+    }
+
+    /** The views for each of the widget's sizes: a map by size on Android 12+, where the launcher picks. */
+    private fun sized(manager: AppWidgetManager, id: Int, build: (Float, Float) -> RemoteViews): RemoteViews {
+        val sizes = sizes(manager, id)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sizes.size > 1) {
+            return RemoteViews(sizes.associateWith { build(it.width, it.height) })
+        }
+        return sizes.first().let { build(it.width, it.height) }
     }
 
     private fun tick(context: Context): PendingIntent = PendingIntent.getBroadcast(
