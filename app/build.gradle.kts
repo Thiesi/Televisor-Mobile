@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.navigation.compose)
     implementation(libs.serialization.json)
+    implementation(libs.work.runtime)
     implementation(libs.compose.tooling.preview)
     debugImplementation(libs.compose.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
@@ -79,6 +80,7 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.rule)
+    testImplementation(libs.work.testing)
 
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)

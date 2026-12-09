@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -63,6 +64,13 @@ class FernseherData(
     /** The planner's picks and their plan. */
     val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore)
 
+    /** What the reminders depend on: when it changes, they are set again. */
+    val reminderInputs: Flow<List<Any?>> = combine(
+        planner.requestKey,
+        guide.status.map { it.epgUpdated }.distinctUntilChanged(),
+        settings.reminderMinutes,
+    ) { key, epg, minutes -> listOf(key, epg, minutes) }.distinctUntilChanged()
+
     companion object {
         @Volatile private var instance: FernseherData? = null
 
@@ -96,13 +104,21 @@ class FernseherData(
 
 /** The daily background sync. A failure for lack of network is retried later by WorkManager. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result = when (val outcome = FernseherData.get(applicationContext).syncer.sync()) {
-        is SyncOutcome.Failed -> if (outcome.error == SyncError.Offline) Result.retry() else Result.success()
-        else -> Result.success()
+    override suspend fun doWork(): Result {
+        val outcome = FernseherData.get(applicationContext).syncer.sync()
+        // New programme data may move planned airings: the reminders are set again.
+        if (outcome is SyncOutcome.Done) afterSync(applicationContext)
+        return when (outcome) {
+            is SyncOutcome.Failed -> if (outcome.error == SyncError.Offline) Result.retry() else Result.success()
+            else -> Result.success()
+        }
     }
 
     companion object {
         private const val NAME = "daily-sync"
+
+        /** Run after a complete background sync; the app sets it to update the reminders. */
+        @Volatile var afterSync: (Context) -> Unit = {}
 
         /** Schedules the daily sync once; calling it again keeps the existing schedule. */
         fun schedule(context: Context) {

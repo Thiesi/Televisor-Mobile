@@ -110,4 +110,31 @@ class PlannerTest {
         planner.clear()
         assertTrue(settings.picks.value.isEmpty())
     }
+
+    @Test
+    fun theBackgroundUsesTheStoredPlanUntilTheDataChanges() = runTest {
+        assertEquals(CurrentPlan.NoPicks, planner.current())
+        planner.setPicked(2936, true)
+        val first = planner.current() as CurrentPlan.Known
+        assertEquals(1, bodies.size)
+        assertEquals(now.epochSecond, first.plan.epg)
+        // Same picks, same programme data: no new request.
+        assertEquals(first, planner.current())
+        assertEquals(1, bodies.size)
+        // New programme data: asked again.
+        epg.value = now.plusSeconds(3600)
+        planner.current()
+        assertEquals(2, bodies.size)
+    }
+
+    @Test
+    fun offlineTheBackgroundKeepsTheStoredPlanForTheSamePicks() = runTest {
+        planner.setPicked(2936, true)
+        val known = planner.current() as CurrentPlan.Known
+        server.close()
+        epg.value = now.plusSeconds(3600)
+        assertEquals(known, planner.current())
+        planner.setPicked(194, true)
+        assertEquals(CurrentPlan.Unknown, planner.current())
+    }
 }

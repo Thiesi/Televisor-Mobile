@@ -57,6 +57,7 @@ import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.VariantChips
 import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.shell.DataSection
+import de.networkxxiii.fernseher.reminders.ReminderSection
 import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.shell.uiLanguage
 import java.time.Instant
@@ -114,6 +115,7 @@ fun SettingsScreen(status: DataStatus?, now: Instant, onSync: () -> Unit, vm: Se
     SettingsContent(
         rows, channels, genres, hidden, custom, status, now,
         onRows = vm::update, onResetLineup = vm::resetLineup, onHide = vm::hide, onShowAllGenres = vm::showAllGenres, onSync = onSync,
+        reminders = { ReminderSection(it) },
     )
 }
 
@@ -132,6 +134,7 @@ fun SettingsContent(
     onHide: (String, Boolean) -> Unit,
     onShowAllGenres: () -> Unit,
     onSync: () -> Unit,
+    reminders: @Composable (Modifier) -> Unit = {},
 ) {
     val names = remember(channels) { channels.associate { it.key to it.name } }
     val shownNumbers = remember(rows) {
@@ -207,6 +210,9 @@ fun SettingsContent(
                     kind = ButtonKind.Ghost,
                 )
             }
+        }
+        item(key = "reminders") {
+            reminders(Modifier.padding(start = Spacing.L, end = Spacing.L, top = Spacing.Xl))
         }
         item(key = "data") {
             Column(

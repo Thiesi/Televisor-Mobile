@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
@@ -30,15 +31,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
-/** A plan the server made, for the request it was made for ([key]), and when. */
-data class SavedPlan(val key: String, val result: ApiPlanResult, val at: Long) {
+/**
+ * A plan the server made, for the request it was made for ([key]), when ([at]), and against which
+ * programme data ([epg]: the EPG grab the device knew, in epoch seconds).
+ */
+data class SavedPlan(val key: String, val result: ApiPlanResult, val at: Long, val epg: Long? = null) {
     val time: Instant get() = Instant.ofEpochSecond(at)
 
     fun toJson(): String = buildJsonObject {
         put("key", key)
         put("at", at)
+        if (epg != null) put("epg", epg)
         put("result", ApiJson.encodeToJsonElement(ApiPlanResult.serializer(), result))
     }.toString()
 
@@ -49,9 +55,19 @@ data class SavedPlan(val key: String, val result: ApiPlanResult, val at: Long) {
                 o.getValue("key").jsonPrimitive.content,
                 ApiJson.decodeFromJsonElement(ApiPlanResult.serializer(), o.getValue("result")),
                 o.getValue("at").jsonPrimitive.long,
+                o["epg"]?.jsonPrimitive?.longOrNull,
             )
         }
     }
+}
+
+/** The plan for the background (reminders): what [Planner.current] found. */
+sealed interface CurrentPlan {
+    data object NoPicks : CurrentPlan
+    data class Known(val plan: SavedPlan) : CurrentPlan
+
+    /** No connection and no plan stored for these picks. */
+    data object Unknown : CurrentPlan
 }
 
 /** The plan of the picks as the planner shows it. [last] is the previous plan for the same picks, if any. */
@@ -102,7 +118,7 @@ class Planner(
     private val api: FernseherApi,
     private val settings: Settings,
     lineupRows: Flow<List<LineupRow>>,
-    epgUpdated: Flow<Instant?>,
+    private val epgUpdated: Flow<Instant?>,
     private val clock: Clock,
     private val store: PlanStore,
 ) {
@@ -151,9 +167,39 @@ class Planner(
         if (p.isEmpty()) null else ApiPlanRequest(p.map { ApiPickIn(it.event, it.important) }, m.code, s)
     }.distinctUntilChanged()
 
+    /** What the plan depends on, as one key (null without picks): a change means a new plan. */
+    val requestKey: Flow<String?> = request.map { r -> r?.let(::keyOf) }
+
+    private suspend fun ask(r: ApiPlanRequest, epg: Long?): SavedPlan {
+        val plan = SavedPlan(keyOf(r), api.plan(r), clock.instant().epochSecond, epg)
+        withContext(Dispatchers.IO) { store.save(plan) }
+        return plan
+    }
+
+    /**
+     * The plan of the picks now, for the background: the stored one if it was made for these picks
+     * and this programme data, else a new one from the server; without a connection, the stored one
+     * for these picks, however old.
+     */
+    suspend fun current(): CurrentPlan {
+        val r = request.first() ?: return CurrentPlan.NoPicks
+        val epg = epgUpdated.first()?.epochSecond
+        val last = withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == keyOf(r) }
+        if (last != null && last.epg == epg) return CurrentPlan.Known(last)
+        return try {
+            CurrentPlan.Known(ask(r, epg))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            last?.let { CurrentPlan.Known(it) } ?: CurrentPlan.Unknown
+        } catch (_: SerializationException) {
+            last?.let { CurrentPlan.Known(it) } ?: CurrentPlan.Unknown
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state: Flow<PlanState> = combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, _, _ -> r }
-        .flatMapLatest { r ->
+    val state: Flow<PlanState> = combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, e, _ -> r to e }
+        .flatMapLatest { (r, epg) ->
             if (r == null) flowOf<PlanState>(PlanState.Empty) else flow<PlanState> {
                 val key = keyOf(r)
                 val last = withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == key }
@@ -162,9 +208,7 @@ class Planner(
                 delay(SETTLE_MS)
                 emit(
                     try {
-                        val plan = SavedPlan(key, api.plan(r), clock.instant().epochSecond)
-                        withContext(Dispatchers.IO) { store.save(plan) }
-                        PlanState.Ready(plan)
+                        PlanState.Ready(ask(r, epg?.epochSecond))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {

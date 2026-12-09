@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon: the mark of the themed launcher icon, cropped to fill 24 dp; one colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <group
+        android:translateX="-28"
+        android:translateY="-27">
+        <path
+            android:pathData="M32,34h44v30h-44z"
+            android:strokeWidth="4"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M54,64v8M46,72h16"
+            android:strokeWidth="4"
+            android:strokeColor="#FFFFFFFF" />
+        <path
+            android:pathData="M69,58m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

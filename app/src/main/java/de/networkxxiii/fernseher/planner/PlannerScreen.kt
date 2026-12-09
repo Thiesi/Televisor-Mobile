@@ -76,6 +76,7 @@ import de.networkxxiii.fernseher.core.ui.TimeText
 import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.OnAirRowBackground
 import de.networkxxiii.fernseher.guide.hairlineBelow
+import de.networkxxiii.fernseher.reminders.ReminderSection
 import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.shell.uiLanguage
 import java.time.Instant
@@ -148,6 +149,7 @@ fun PlannerScreen(
         picks, mode, state, names, now,
         onMode = vm::setMode, onRemove = vm::remove, onClear = vm::clear, onRetry = vm::retry,
         onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
+        reminders = { ReminderSection(it) },
     )
 }
 
@@ -166,6 +168,7 @@ fun PlannerContent(
     onProgramme: (Long) -> Unit = {},
     onGuide: () -> Unit = {},
     onShare: (String) -> Unit = {},
+    reminders: @Composable (Modifier) -> Unit = {},
 ) {
     Column(
         Modifier
@@ -203,12 +206,12 @@ fun PlannerContent(
             }
             is PlanState.Loading -> {
                 Working(Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear) }
+                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders) }
             }
-            is PlanState.Ready -> Plan(state.plan, picks, names, now, onRemove, onProgramme, onShare, onClear)
+            is PlanState.Ready -> Plan(state.plan, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders)
             is PlanState.Failed -> {
                 Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear) }
+                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders) }
             }
         }
     }
@@ -269,6 +272,7 @@ private fun Plan(
     onProgramme: (Long) -> Unit,
     onShare: (String) -> Unit,
     onClear: () -> Unit,
+    reminders: @Composable (Modifier) -> Unit,
 ) {
     val result = plan.result
     val titles = result.assignments.associate { it.event to it.title }
@@ -292,6 +296,7 @@ private fun Plan(
     Section(stringResource(R.string.planner_watch_tv), timed, PlannerTags.TV) { TvRow(it, row) }
     Section(stringResource(R.string.planner_watch_online), online, PlannerTags.ONLINE) { OnlineRow(it, row) }
     Section(stringResource(R.string.planner_lost), lost, PlannerTags.LOST) { LostRow(it, row) }
+    reminders(Modifier.padding(horizontal = Spacing.L))
     ShareCard(picks, result, onShare)
     ClearButton(picks.size, onClear)
 }

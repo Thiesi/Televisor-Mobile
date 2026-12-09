@@ -1,0 +1,151 @@
+package de.networkxxiii.fernseher.reminders
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.core.data.CurrentPlan
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.data.Reminder
+import de.networkxxiii.fernseher.core.data.Reminders
+import de.networkxxiii.fernseher.core.ui.StationColors
+import androidx.compose.ui.graphics.toArgb
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
+
+/**
+ * Sets the reminders from the plan of the picks: after a change of the picks, the preference, the
+ * hidden channels or the reminder time, after new programme data, after a restart and after the
+ * clock or time zone changed. Without a connection it uses the stored plan for the same picks; with
+ * none, it leaves the set reminders and tries again later.
+ */
+class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val data = FernseherData.get(applicationContext)
+        val alarms = ReminderAlarms(applicationContext)
+        val minutes = data.settings.reminderMinutes.value
+        if (minutes == 0) {
+            alarms.replace(emptyList())
+            return Result.success()
+        }
+        return when (val current = data.planner.current()) {
+            CurrentPlan.NoPicks -> {
+                alarms.replace(emptyList())
+                Result.success()
+            }
+            CurrentPlan.Unknown -> Result.retry()
+            is CurrentPlan.Known -> {
+                val names = data.guide.channels.first().flatMap { c -> c.variants.map { it.slug to it.name } }.toMap()
+                val list = Reminders.of(current.plan.result, minutes, data.clock.instant())
+                    .map { it.copy(channel = names[it.channel] ?: it.channel) }
+                alarms.replace(list)
+                Result.success()
+            }
+        }
+    }
+
+    companion object {
+        private const val NAME = "reminders"
+
+        /** Sets the reminders again soon; a newer call replaces one still waiting. */
+        fun update(context: Context) {
+            val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+                .setInitialDelay(1, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+    }
+}
+
+/** The system's moments when alarms are lost or due times move: restart, update, clock, permission. */
+class ReminderSystemReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in ACTIONS) ReminderWorker.update(context)
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        )
+    }
+}
+
+/** A reminder is due: the notification, unless the programme has ended meanwhile. */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ReminderAlarms.ACTION) return
+        val reminder = intent.getStringExtra(ReminderAlarms.EXTRA)?.let { text ->
+            Reminder.fromJson(text)
+        } ?: return
+        ReminderNotifications.show(context, reminder, Instant.now())
+    }
+}
+
+object ReminderNotifications {
+    const val CHANNEL = "reminders"
+
+    /** The channel, named in the person's language; creating it again only updates the name. */
+    fun createChannel(context: Context) {
+        val channel = NotificationChannel(CHANNEL, context.getString(R.string.reminder_channel), NotificationManager.IMPORTANCE_HIGH)
+        channel.description = context.getString(R.string.reminder_channel_note)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    fun allowed(context: Context): Boolean {
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    /** Shows [r]; nothing if the programme has ended or notifications are off. */
+    fun show(context: Context, r: Reminder, now: Instant) {
+        if (!r.end.isAfter(now) || !allowed(context)) return
+        createChannel(context)
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.let { PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
+        val time = Formats.hm(r.start) + "–" + Formats.hm(r.end)
+        val text = if (r.channel.isEmpty()) time else context.getString(R.string.reminder_text, time, r.channel)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(StationColors.Steel.toArgb())
+            .setContentTitle(r.title)
+            .setContentText(text)
+            .setSubText(r.subtitle.ifEmpty { null })
+            .setWhen(r.start.toEpochMilli())
+            .setShowWhen(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(id(r.pick), notification)
+        } catch (_: SecurityException) {
+            // The permission was taken away a moment ago.
+        }
+    }
+
+    fun id(pick: Long): Int = (pick xor (pick ushr 32)).toInt()
+}

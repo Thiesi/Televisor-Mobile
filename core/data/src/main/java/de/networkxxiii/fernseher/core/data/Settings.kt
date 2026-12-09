@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The person's settings, kept on the device: the line-up spec ([Lineup]), the hidden genres, the
- * planner's picks ([Selection]) and its preference. Every change goes through here, so the flows are
+ * planner's picks ([Selection]), its preference and the reminders. Every change goes through here, so the flows are
  * always current. Without [prefs] (tests) they live in memory.
  */
 class Settings(private val prefs: SharedPreferences? = null) {
@@ -15,6 +15,16 @@ class Settings(private val prefs: SharedPreferences? = null) {
     private val hidden = MutableStateFlow(codes(prefs?.getString(HIDDEN, null).orEmpty()))
     private val selection = MutableStateFlow(Selection.decode(prefs?.getString(PICKS, null)))
     private val mode = MutableStateFlow(PlanMode.of(prefs?.getString(MODE, null)))
+    private val lead = MutableStateFlow(prefs?.getInt(REMINDER, 0)?.takeIf { it in REMINDER_CHOICES } ?: 0)
+
+    /** Minutes before a planned airing that a reminder comes; 0 is off (the default). */
+    val reminderMinutes: StateFlow<Int> = lead.asStateFlow()
+
+    fun setReminderMinutes(value: Int) {
+        val v = value.takeIf { it in REMINDER_CHOICES } ?: 0
+        lead.value = v
+        prefs?.edit()?.apply { if (v == 0) remove(REMINDER) else putInt(REMINDER, v) }?.apply()
+    }
 
     /** The planner's picks, in the order they were picked. */
     val picks: StateFlow<List<Pick>> = selection.asStateFlow()
@@ -56,5 +66,9 @@ class Settings(private val prefs: SharedPreferences? = null) {
         private const val HIDDEN = "hidden_genres"
         private const val PICKS = "picks"
         private const val MODE = "plan_mode"
+        private const val REMINDER = "reminder_minutes"
+
+        /** The reminder choices, in minutes before; 0 is off. */
+        val REMINDER_CHOICES = listOf(0, 5, 10, 15, 30)
     }
 }

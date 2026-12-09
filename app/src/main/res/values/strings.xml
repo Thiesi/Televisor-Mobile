@@ -188,4 +188,16 @@
     <string name="planner_clear_title">Alle %1$s Vormerkungen entfernen?</string>
     <string name="planner_clear_confirm">Entfernen</string>
     <string name="planner_clear_cancel">Abbrechen</string>
+    <string name="reminders">Erinnerungen</string>
+    <string name="reminders_note">Eine Benachrichtigung so lange vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt:</string>
+    <string name="reminders_choice">Erinnerung vor Beginn</string>
+    <string name="reminders_off">Aus</string>
+    <string name="reminders_minutes">%1$s Min.</string>
+    <string name="reminders_notifications_off">Benachrichtigungen für Televisor sind ausgeschaltet, deshalb kommen keine Erinnerungen.</string>
+    <string name="reminders_open_notifications">Benachrichtigungen einstellen</string>
+    <string name="reminders_not_exact">Damit Erinnerungen pünktlich kommen, braucht Televisor die Erlaubnis für „Wecker und Erinnerungen“. Ohne sie kommen sie bis zu zehn Minuten früher.</string>
+    <string name="reminders_allow_exact">Erlaubnis erteilen</string>
+    <string name="reminder_channel">Erinnerungen</string>
+    <string name="reminder_channel_note">Vor Sendungen, die der Planer im Fernsehen zeigt.</string>
+    <string name="reminder_text">%1$s auf %2$s</string>
 </resources>

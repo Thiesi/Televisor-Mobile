@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.reminders.ReminderWorker
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -15,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** The state of the device's programme data, and the two ways to sync it from the screens. */
 class DataViewModel(app: Application) : AndroidViewModel(app) {
@@ -31,6 +33,12 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     fun pick(id: Long, on: Boolean) = data.planner.setPicked(id, on)
+
+    init {
+        // Picks, preference, hidden channels, reminder time or programme data changed: set the
+        // reminders again (also once when the app starts).
+        viewModelScope.launch { data.reminderInputs.collect { ReminderWorker.update(app) } }
+    }
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */
     fun syncIfDue() {

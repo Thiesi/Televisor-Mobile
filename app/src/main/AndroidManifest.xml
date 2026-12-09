@@ -4,7 +4,14 @@
     <!-- The programme data comes from Televisor's API. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Backup holds only the settings (line-up, hidden genres; picks join them later); the sign-in
+    <!-- Reminders before planned airings: local alarms and notifications, no push. Exact alarms are
+         asked for in the reminder settings; without them a reminder may come up to ten minutes early.
+         After a restart the alarms are set again. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Backup holds only the settings (line-up, hidden genres, picks, reminder time); the sign-in
          token never. The rules files name the one file included. -->
     <application
         android:name=".FernseherApplication"
@@ -23,5 +30,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false" />
+        <!-- Only the system sends these (protected broadcasts). -->
+        <receiver
+            android:name=".reminders.ReminderSystemReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
