@@ -46,6 +46,7 @@ class TestDataRule(
     }
 
     override fun after() {
+        FernseherData.get(ApplicationProvider.getApplicationContext()).close()
         FernseherData.install(null)
         db.close()
     }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -30,9 +31,12 @@ sealed interface Fetched<out T> {
  * [code] is the machine-readable reason of sign-in and sync errors (`token`, `no_access`, …);
  * [text] the server's own message, in the asked language.
  */
-class ApiException(val status: Int, message: String, val code: String? = null) : IOException("HTTP $status: $message") {
+open class ApiException(val status: Int, message: String, val code: String? = null) : IOException("HTTP $status: $message") {
     val text: String = message
 }
+
+/** A write's `If-Match` was out of date (412 `stale`): someone changed it meanwhile; [current] is its value now (JSON). */
+class StaleException(message: String, val current: String) : ApiException(412, message, "stale")
 
 /** JSON as the API writes it; fields added in later versions of v1 are ignored. */
 val ApiJson = Json {
@@ -109,6 +113,18 @@ class FernseherApi(
     /** The account's synced settings. */
     suspend fun me(token: String): ApiMe = fresh(send("GET", url("me"), null, token).decode(ApiMe.serializer()))
 
+    /** Writes the account's line-up ("" for the default) if it is still at [etag]. */
+    suspend fun putLineup(token: String, etag: String, spec: String): ApiMeLineup =
+        fresh(send("PUT", url("me", "lineup"), ApiJson.encodeToString(ApiLineupIn.serializer(), ApiLineupIn(spec)), token, etag).decode(ApiMeLineup.serializer()))
+
+    /** Writes the account's hidden genres ("film,sports"; "" for none) if they are still at [etag]. */
+    suspend fun putHiddenGenres(token: String, etag: String, genres: String): ApiMeGenres =
+        fresh(send("PUT", url("me", "hidden-genres"), ApiJson.encodeToString(ApiHiddenGenresIn.serializer(), ApiHiddenGenresIn(genres)), token, etag).decode(ApiMeGenres.serializer()))
+
+    /** Writes the account's picks and planning preference if they are still at [etag]. */
+    suspend fun putPlan(token: String, etag: String, picks: String, mode: String): ApiMePlan =
+        fresh(send("PUT", url("me", "plan"), ApiJson.encodeToString(ApiPlanIn.serializer(), ApiPlanIn(picks, mode)), token, etag).decode(ApiMePlan.serializer()))
+
     /** Signs this device out on the server (revokes [token]); an already revoked token is fine. */
     suspend fun revoke(token: String) {
         send("DELETE", url("auth", "token"), null, token).close()
@@ -175,8 +191,14 @@ class FernseherApi(
     }
 
     private fun error(response: Response): ApiException {
-        val detail = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), response.body.string()).error }.getOrNull()
-        return ApiException(response.code, detail?.message?.ifEmpty { null } ?: response.message.ifEmpty { "error" }, detail?.code)
+        val body = runCatching { response.body.string() }.getOrDefault("")
+        val detail = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), body).error }.getOrNull()
+        val message = detail?.message?.ifEmpty { null } ?: response.message.ifEmpty { "error" }
+        if (response.code == 412) {
+            val current = runCatching { ApiJson.parseToJsonElement(body).jsonObject["current"]?.toString() }.getOrNull()
+            if (current != null) return StaleException(message, current)
+        }
+        return ApiException(response.code, message, detail?.code)
     }
 
     @Serializable

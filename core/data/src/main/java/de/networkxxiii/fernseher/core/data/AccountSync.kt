@@ -1,0 +1,272 @@
+package de.networkxxiii.fernseher.core.data
+
+import android.content.SharedPreferences
+import de.networkxxiii.fernseher.core.api.ApiException
+import de.networkxxiii.fernseher.core.api.ApiJson
+import de.networkxxiii.fernseher.core.api.ApiMe
+import de.networkxxiii.fernseher.core.api.ApiMeGenres
+import de.networkxxiii.fernseher.core.api.ApiMeLineup
+import de.networkxxiii.fernseher.core.api.ApiMePlan
+import de.networkxxiii.fernseher.core.api.FernseherApi
+import de.networkxxiii.fernseher.core.api.StaleException
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
+
+/**
+ * What the device and the account last agreed on, per synced setting, with the server's etag:
+ * the line-up spec ("" for the default), the hidden genres ("film,sports"; "" for none) and the
+ * plan (picks in the selection code, and the preference; null mode while the account has no plan).
+ */
+data class SyncBase(
+    val lineup: String = "",
+    val lineupEtag: String = "",
+    val genres: String = "",
+    val genresEtag: String = "",
+    val picks: String = "",
+    val mode: String? = null,
+    val planEtag: String = "",
+)
+
+/**
+ * Keeps the settings in step with the account while signed in (M4.3). A setting the device has
+ * changed since the last agreement ([SyncBase]) is written to the server with `If-Match`; one it
+ * hasn't changed takes the server's value. When both changed, the picks are merged (additions,
+ * removals and stars from both sides) and the device's line-up, hidden genres and preference win
+ * (the newer change, as on the website where the last write wins).
+ *
+ * Reads happen when the app comes to the front, on refresh and after signing in; writes a moment
+ * after a change. Offline nothing is lost: the difference to the base is written next time.
+ */
+class AccountSync(
+    private val api: FernseherApi,
+    private val settings: Settings,
+    private val account: Account,
+    private val prefs: SharedPreferences?,
+) {
+    private val lock = Mutex()
+
+    @Volatile private var memory: SyncBase? = null
+
+    /** The last agreement; written outside backups with the account. */
+    var base: SyncBase
+        get() = memory ?: read().also { memory = it }
+        private set(value) {
+            memory = value
+            prefs?.edit()?.apply {
+                putString(K_LINEUP, value.lineup).putString(K_LINEUP_ETAG, value.lineupEtag)
+                putString(K_GENRES, value.genres).putString(K_GENRES_ETAG, value.genresEtag)
+                putString(K_PICKS, value.picks).putString(K_PLAN_ETAG, value.planEtag)
+                if (value.mode == null) remove(K_MODE) else putString(K_MODE, value.mode)
+            }?.apply()
+        }
+
+    private fun read(): SyncBase {
+        val p = prefs ?: return SyncBase()
+        return SyncBase(
+            p.getString(K_LINEUP, null).orEmpty(), p.getString(K_LINEUP_ETAG, null).orEmpty(),
+            p.getString(K_GENRES, null).orEmpty(), p.getString(K_GENRES_ETAG, null).orEmpty(),
+            p.getString(K_PICKS, null).orEmpty(), p.getString(K_MODE, null), p.getString(K_PLAN_ETAG, null).orEmpty(),
+        )
+    }
+
+    /** After signing in: the account's settings are the device's now, and the agreement. */
+    fun remember(me: ApiMe) {
+        base = SyncBase(
+            me.lineup.spec.orEmpty(), me.lineup.etag,
+            canonGenres(me.hiddenGenres.genres), me.hiddenGenres.etag,
+            canonPicks(me.plan.picks), me.plan.mode, me.plan.etag,
+        )
+    }
+
+    /** Signed out: nothing to agree on any more. */
+    fun forget() {
+        memory = null
+        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG).forEach(::remove) }?.apply()
+    }
+
+    /**
+     * Writes a moment after each change of a synced setting, while signed in, from [scope]. On a
+     * background dispatcher: the pause must also pass while the screen is idle.
+     */
+    @OptIn(FlowPreview::class)
+    fun watch(scope: CoroutineScope) {
+        scope.launch(Dispatchers.Default) {
+            combine(account.state, settings.lineupSpec, settings.hiddenGenres, settings.picks, settings.planMode) { state, _, _, _, _ -> state }
+                .debounce(WRITE_AFTER_MS)
+                .collect { state -> if (state is AccountState.SignedIn && dirty()) push() }
+        }
+    }
+
+    /** Local values in the account's formats. */
+    private fun localLineup() = settings.lineupSpec.value
+    private fun localGenres() = Account.genres(settings.hiddenGenres.value).orEmpty()
+    private fun localPicks() = Selection.encode(settings.picks.value)
+    private fun localMode() = settings.planMode.value.code
+
+    private fun lineupDirty(b: SyncBase) = localLineup() != b.lineup
+    private fun genresDirty(b: SyncBase) = localGenres() != b.genres
+    private fun planDirty(b: SyncBase) = localPicks() != b.picks || localMode() != (b.mode ?: PlanMode.Balanced.code)
+
+    /** The device has changed a synced setting since the last agreement. */
+    fun dirty(): Boolean = base.let { lineupDirty(it) || genresDirty(it) || planDirty(it) }
+
+    /** Reads the account and brings both sides together: takes what changed there, writes what changed here. */
+    suspend fun pull() = lock.withLock {
+        val token = account.token() ?: return@withLock
+        guarded {
+            val me = api.me(token)
+            takeLineup(me.lineup)
+            takeGenres(me.hiddenGenres)
+            takePlan(me.plan)
+            write(token)
+        }
+    }
+
+    /** Writes what the device changed since the last agreement. */
+    suspend fun push() = lock.withLock {
+        val token = account.token() ?: return@withLock
+        guarded { write(token) }
+    }
+
+    /** Network and server trouble leave the difference for next time; a refused token signs out. */
+    private suspend fun guarded(block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.status == 401) account.forget()
+        } catch (_: IOException) {
+            // Offline: next time.
+        } catch (_: SerializationException) {
+            // A malformed answer: next time.
+        }
+    }
+
+    private suspend fun write(token: String) {
+        // Each setting on its own: a write that comes back "stale" takes the server's value in and tries once more.
+        for (i in 1..MAX_TRIES) if (!lineupDirty(base) || writeLineup(token)) break
+        for (i in 1..MAX_TRIES) if (!genresDirty(base) || writeGenres(token)) break
+        for (i in 1..MAX_TRIES) if (!planDirty(base) || writePlan(token)) break
+    }
+
+    /** True when done (written, or given up); false to try again after a stale write. */
+    private suspend fun writeLineup(token: String): Boolean {
+        val sent = localLineup()
+        return attempt({ takeLineup(ApiJson.decodeFromString(ApiMeLineup.serializer(), it)) }, { settings.setLineup(base.lineup) }) {
+            val r = api.putLineup(token, base.lineupEtag, sent)
+            if (localLineup() == sent) settings.setLineup(r.spec.orEmpty())
+            base = base.copy(lineup = r.spec.orEmpty(), lineupEtag = r.etag)
+        }
+    }
+
+    private suspend fun writeGenres(token: String): Boolean {
+        val sent = localGenres()
+        return attempt({ takeGenres(ApiJson.decodeFromString(ApiMeGenres.serializer(), it)) }, { settings.setHiddenGenres(codes(base.genres)) }) {
+            val r = api.putHiddenGenres(token, base.genresEtag, sent)
+            if (localGenres() == sent) settings.setHiddenGenres(codes(r.genres))
+            base = base.copy(genres = canonGenres(r.genres), genresEtag = r.etag)
+        }
+    }
+
+    private suspend fun writePlan(token: String): Boolean {
+        val picks = localPicks()
+        val mode = localMode()
+        val reset = {
+            settings.setPicks(Selection.decode(base.picks))
+            settings.setPlanMode(PlanMode.of(base.mode))
+        }
+        return attempt({ takePlan(ApiJson.decodeFromString(ApiMePlan.serializer(), it)) }, reset) {
+            val r = api.putPlan(token, base.planEtag, picks, mode)
+            if (localPicks() == picks) settings.setPicks(Selection.decode(r.picks))
+            base = base.copy(picks = canonPicks(r.picks), mode = r.mode ?: mode, planEtag = r.etag)
+        }
+    }
+
+    /**
+     * One write. Stale: the server's current value comes in ([onStale]) and the write is tried again.
+     * Refused as invalid: the device's value can't be stored, so the device takes the last agreed one ([reset]).
+     */
+    private suspend fun attempt(onStale: (String) -> Unit, reset: () -> Unit, put: suspend () -> Unit): Boolean = try {
+        put()
+        true
+    } catch (e: StaleException) {
+        onStale(e.current)
+        false
+    } catch (e: ApiException) {
+        if (e.status == 400) {
+            reset()
+            true
+        } else {
+            throw e
+        }
+    }
+
+    /** The account's line-up: taken if the device hasn't changed its own; else the device's stays, to be written. */
+    private fun takeLineup(remote: ApiMeLineup) {
+        val b = base
+        if (!lineupDirty(b)) settings.setLineup(remote.spec.orEmpty())
+        base = b.copy(lineup = remote.spec.orEmpty(), lineupEtag = remote.etag)
+    }
+
+    private fun takeGenres(remote: ApiMeGenres) {
+        val b = base
+        if (!genresDirty(b)) settings.setHiddenGenres(codes(remote.genres))
+        base = b.copy(genres = canonGenres(remote.genres), genresEtag = remote.etag)
+    }
+
+    /** The account's plan: picks merged with the device's changes since the last agreement; its preference unless the device changed its own. */
+    private fun takePlan(remote: ApiMePlan) {
+        val b = base
+        val local = settings.picks.value
+        val merged = if (localPicks() == b.picks) Selection.decode(remote.picks) else merge(Selection.decode(b.picks), local, Selection.decode(remote.picks))
+        val modeChanged = localMode() != (b.mode ?: PlanMode.Balanced.code)
+        settings.setPicks(merged)
+        if (!modeChanged) remote.mode?.let { settings.setPlanMode(PlanMode.of(it)) }
+        base = b.copy(picks = canonPicks(remote.picks), mode = remote.mode, planEtag = remote.etag)
+    }
+
+    private fun codes(genres: String?): Set<String> = genres.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+
+    /** The account's values in the device's own spelling, so that only real differences count. */
+    private fun canonGenres(genres: String?) = Account.genres(codes(genres)).orEmpty()
+    private fun canonPicks(picks: String?) = Selection.encode(Selection.decode(picks))
+
+    companion object {
+        private const val K_LINEUP = "sync_lineup"
+        private const val K_LINEUP_ETAG = "sync_lineup_etag"
+        private const val K_GENRES = "sync_genres"
+        private const val K_GENRES_ETAG = "sync_genres_etag"
+        private const val K_PICKS = "sync_picks"
+        private const val K_MODE = "sync_mode"
+        private const val K_PLAN_ETAG = "sync_plan_etag"
+        private const val MAX_TRIES = 3
+
+        /** How long after the last change the settings are written. */
+        const val WRITE_AFTER_MS = 1_500L
+
+        /**
+         * The picks after changes on both sides since [base]: the account's, without what the
+         * device removed, with the device's stars and stars removed, then what the device added (in its order).
+         */
+        fun merge(base: List<Pick>, local: List<Pick>, remote: List<Pick>): List<Pick> {
+            val baseById = base.associateBy { it.event }
+            val localById = local.associateBy { it.event }
+            val removed = base.map { it.event }.filter { it !in localById }.toSet()
+            val starred = local.filter { p -> baseById[p.event]?.let { it.important != p.important } == true }.associate { it.event to it.important }
+            val kept = remote.filter { it.event !in removed }.map { p -> starred[p.event]?.let { p.copy(important = it) } ?: p }
+            val have = kept.map { it.event }.toSet()
+            val added = local.filter { it.event !in baseById && it.event !in have }
+            return (kept + added).take(Selection.MAX)
+        }
+    }
+}

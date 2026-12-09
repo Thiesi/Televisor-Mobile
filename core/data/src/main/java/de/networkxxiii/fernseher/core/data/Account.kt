@@ -167,6 +167,10 @@ class Account(
         lastProblem.value = SignInProblem.NoBrowser
     }
 
+    /** Told the account's settings right after signing in (the sync's first agreement), and when signed out. */
+    internal var agreed: (ApiMe) -> Unit = {}
+    internal var forgotten: () -> Unit = {}
+
     /** The app's token while signed in. */
     fun token(): String? = vault.load()
 
@@ -206,10 +210,12 @@ class Account(
         if (error != null || code.isNullOrEmpty()) return if (error == "access_denied") SignInProblem.Cancelled else SignInProblem.Server
         return try {
             val result = api.token(ApiTokenRequest(code, started.verifier, started.nonce, device.take(60), deviceSettings()), language)
-            vault.save(result.token)
             val user = result.me.user.takeIf { it.name.isNotEmpty() || it.email.isNotEmpty() } ?: result.user
             prefs?.change { putString(NAME, user.name).putString(EMAIL, user.email) }
+            // The sync's agreement and the account's settings first, then the token that lets the sync run.
+            agreed(result.me)
             apply(result.me)
+            vault.save(result.token)
             current.value = AccountState.SignedIn(user.name, user.email)
             null
         } catch (e: CancellationException) {
@@ -248,6 +254,7 @@ class Account(
 
     /** The server no longer knows the token (revoked on the account page, expired): signed out here too. */
     fun forget() {
+        forgotten()
         vault.clear()
         prefs?.change { remove(NAME).remove(EMAIL) }
         current.value = AccountState.SignedOut

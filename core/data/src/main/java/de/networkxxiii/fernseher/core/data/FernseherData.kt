@@ -43,6 +43,12 @@ class FernseherData(
     /** The NETWORK XXIII account, if signed in (M4): sync of the settings with the website. */
     val account = Account(api, settings, vault, accountPrefs, clock)
 
+    /** Keeps the settings in step with the account while signed in. */
+    val accountSync = AccountSync(api, settings, account, accountPrefs).also { sync ->
+        account.agreed = sync::remember
+        account.forgotten = sync::forget
+    }
+
     val syncer = Syncer(api, database, clock)
 
     val archive = Archive(api)
@@ -57,7 +63,17 @@ class FernseherData(
      * mid-sync (the first one takes a minute) does not cut it off. The main thread, as a screen's own
      * scope; the sync moves its work off it.
      */
-    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private val job = SupervisorJob()
+    private val scope by lazy { CoroutineScope(job + Dispatchers.Main.immediate) }
+    private val watching = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Starts writing the settings to the account a moment after each change (once per process). */
+    fun watchAccount() {
+        if (watching.compareAndSet(false, true)) accountSync.watch(scope)
+    }
+
+    /** Stops the process-wide work (tests, which make a new instance each time). */
+    fun close() = job.cancel()
 
     /** Syncs in the background unless the last complete sync is younger than [maxAge] (always without). */
     fun syncInBackground(maxAge: Duration? = null) {
@@ -67,6 +83,11 @@ class FernseherData(
     /** Finishes a sign-in the browser came back with, for the whole process (the screen may change meanwhile). */
     fun completeSignIn(code: String?, state: String?, error: String?, device: String, language: String) {
         scope.launch { account.complete(code, state, error, device, language) }
+    }
+
+    /** Reads the account's settings and writes the device's changes, if signed in. */
+    fun syncAccount() {
+        scope.launch { accountSync.pull() }
     }
 
     /** Signs out, for the whole process. */

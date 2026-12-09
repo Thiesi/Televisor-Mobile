@@ -43,16 +43,20 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         // Picks, preference, hidden channels, reminder time or programme data changed: set the
         // reminders again (also once when the app starts).
         viewModelScope.launch { data.reminderInputs.collect { ReminderWorker.update(app) } }
+        data.watchAccount()
     }
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */
     fun syncIfDue() {
         data.syncInBackground(SYNC_ON_START_AFTER)
+        // The account's settings are small: read them every time, to show changes made on the website.
+        data.syncAccount()
     }
 
     /** Pull to refresh, or the button in the settings. */
     fun refresh() {
         data.syncInBackground()
+        data.syncAccount()
     }
 
     companion object {

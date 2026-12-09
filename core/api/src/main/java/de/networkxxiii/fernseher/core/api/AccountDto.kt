@@ -49,3 +49,12 @@ data class ApiMe(
 
 @Serializable
 data class ApiTokenResult(val token: String, val user: ApiUser = ApiUser(), val me: ApiMe = ApiMe())
+
+@Serializable
+data class ApiLineupIn(val spec: String)
+
+@Serializable
+data class ApiHiddenGenresIn(val genres: String)
+
+@Serializable
+data class ApiPlanIn(val picks: String, val mode: String)
