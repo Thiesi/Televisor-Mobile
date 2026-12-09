@@ -15,6 +15,9 @@ import kotlinx.serialization.Serializable
 /** One channel's day; [day] is the broadcast day as an epoch day. Opens on top of the current tab. */
 @Serializable data class ChannelRoute(val slug: String, val day: Long)
 
+/** A shared planner selection (a `?p=` link), in the website's selection code. Opens on top of the current tab. */
+@Serializable data class SharedPlanRoute(val code: String)
+
 /** A programme's page. Opens on top of the current tab; with [play], it plays the Mediathek once loaded. */
 @Serializable data class ProgrammeRoute(val id: Long, val play: Boolean = false)
 

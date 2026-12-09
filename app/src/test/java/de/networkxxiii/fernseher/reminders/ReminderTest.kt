@@ -133,7 +133,7 @@ class ReminderTest {
         ReminderNotifications.show(app, r, TestFixtures.at("13:50"))
         val shown = notifications.allNotifications.single()
         assertEquals(listOf("Öffnen", "Später erinnern"), shown.actions.map { it.title.toString() })
-        assertEquals(OpenRequest(33), OpenRequest.from(shadowOf(shown.contentIntent).savedIntent))
+        assertEquals(OpenRequest.Programme(33), OpenRequest.from(shadowOf(shown.contentIntent).savedIntent))
 
         // "Remind me later": the notification goes, and comes again in ten minutes.
         val later = shadowOf(shown.actions[1].actionIntent).savedIntent
@@ -154,7 +154,7 @@ class ReminderTest {
         val shown = notifications.allNotifications.single()
         assertEquals("Jetzt wohl in der Mediathek", shown.extras.getCharSequence("android.text").toString())
         assertEquals(listOf("In der Mediathek abspielen", "Öffnen"), shown.actions.map { it.title.toString() })
-        assertEquals(OpenRequest(5, play = true), OpenRequest.from(shadowOf(shown.actions[0].actionIntent).savedIntent))
+        assertEquals(OpenRequest.Programme(5, play = true), OpenRequest.from(shadowOf(shown.actions[0].actionIntent).savedIntent))
     }
 
     @Test

@@ -130,7 +130,7 @@ object ReminderNotifications {
         return granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    private fun activity(context: Context, open: OpenRequest, tag: String): PendingIntent = PendingIntent.getActivity(
+    private fun activity(context: Context, open: OpenRequest.Programme, tag: String): PendingIntent = PendingIntent.getActivity(
         context, 0, open.intent(context, tag), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -142,7 +142,7 @@ object ReminderNotifications {
     fun show(context: Context, r: Reminder, now: Instant) {
         if (!r.current(now) || !allowed(context)) return
         createChannel(context)
-        val open = activity(context, OpenRequest(r.event), "${r.pick}/open")
+        val open = activity(context, OpenRequest.Programme(r.event), "${r.pick}/open")
         val time = Formats.hm(r.start) + "–" + Formats.hm(r.end)
         val text = when {
             r.kind == Reminder.Kind.Mediathek -> context.getString(R.string.reminder_mediathek)
@@ -162,7 +162,7 @@ object ReminderNotifications {
             .setAutoCancel(true)
             .setContentIntent(open)
         if (r.kind == Reminder.Kind.Mediathek) {
-            val play = activity(context, OpenRequest(r.event, play = true), "${r.pick}/play")
+            val play = activity(context, OpenRequest.Programme(r.event, play = true), "${r.pick}/play")
             builder.addAction(0, context.getString(R.string.reminder_play), play)
         }
         builder.addAction(0, context.getString(R.string.reminder_open), open)

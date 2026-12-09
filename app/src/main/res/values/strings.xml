@@ -180,6 +180,8 @@
     <string name="planner_busy">Die gewählte Ausstrahlung fällt in eine belegte Zeit.</string>
     <string name="planner_moved_by">Ausgewichen wegen Überschneidung mit</string>
     <string name="planner_backups">Ausweichtermin im Fernsehen:</string>
+    <string name="planner_shared">Das ist eine geteilte Auswahl mit %1$s Sendungen. Deine eigene Auswahl (%2$s) bleibt unverändert, solange du diese nicht übernimmst.</string>
+    <string name="planner_shared_use">Diese Auswahl übernehmen</string>
     <string name="planner_share">Diese Auswahl teilen</string>
     <string name="planner_share_note">Der Link enthält nur die vorgemerkten Sendungen. Wer ihn öffnet, sieht den Plan und kann ihn übernehmen.</string>
     <string name="planner_share_button">Link teilen</string>

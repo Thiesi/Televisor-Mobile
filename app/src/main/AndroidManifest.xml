@@ -30,6 +30,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- App Links: the website's pages the app has (start page, programme, channel day, planner and
+                 its shared links). Verified through the site's assetlinks.json; the rest of the site
+                 (sign-in, account, downloads, clips) stays in the browser. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="televisor.networkxxiii.de" />
+                <data android:path="/" />
+                <data android:pathPrefix="/event/" />
+                <data android:pathPrefix="/channel/" />
+                <data android:path="/planner" />
+            </intent-filter>
         </activity>
         <receiver
             android:name=".reminders.ReminderReceiver"

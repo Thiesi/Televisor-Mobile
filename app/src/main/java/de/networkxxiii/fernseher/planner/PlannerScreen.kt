@@ -22,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -77,9 +79,11 @@ import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.OnAirRowBackground
 import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.reminders.ReminderSection
+import de.networkxxiii.fernseher.shell.SharedPlanRoute
 import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.shell.uiLanguage
 import java.time.Instant
+import androidx.navigation.toRoute
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -91,6 +95,8 @@ object PlannerTags {
     const val EMPTY = "planner_empty"
     const val TO_GUIDE = "planner_to_guide"
     const val CONFLICTS = "planner_conflicts"
+    const val SHARED = "planner_shared"
+    const val SHARED_USE = "planner_shared_use"
     const val TV = "planner_tv"
     const val ONLINE = "planner_online"
     const val LOST = "planner_lost"
@@ -108,6 +114,58 @@ object PlannerTags {
 
 /** The website's planner link for a selection. */
 fun shareUrl(picks: List<Pick>) = "https://televisor.networkxxiii.de/planner?p=" + Selection.encode(picks)
+
+/** A shared selection being looked at: how many own picks it would replace, and taking it over. */
+class SharedView(val ownCount: Int, val onUse: () -> Unit)
+
+/** The planner page for a shared selection (`?p=`): its plan, and "Use this selection". */
+class SharedPlanViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+    private val data = FernseherData.get(app)
+    private val planner = data.planner
+
+    val picks: List<Pick> = Selection.decode(handle.toRoute<SharedPlanRoute>().code)
+    val own: StateFlow<List<Pick>> = planner.picks
+    val mode: StateFlow<PlanMode> = planner.mode
+
+    /** The website shows the own planner when the link holds the own selection. */
+    val isOwn: StateFlow<Boolean> = planner.picks.map { Selection.encode(it) == Selection.encode(picks) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val state: StateFlow<PlanState?> = planner.sharedState(picks).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val names: StateFlow<Map<String, String>> = data.guide.channels
+        .map { list -> list.flatMap { c -> c.variants.map { it.slug to it.name } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun setMode(mode: PlanMode) = planner.setMode(mode)
+
+    fun use() = planner.adopt(picks)
+
+    fun retry() = planner.retry()
+}
+
+/** A shared selection; taking it over (or a link holding the own selection) leads to the own planner via [onOwn]. */
+@Composable
+fun SharedPlanScreen(
+    now: Instant,
+    onProgramme: (Long) -> Unit,
+    onOwn: () -> Unit,
+    vm: SharedPlanViewModel = viewModel(),
+) {
+    val own by vm.own.collectAsStateWithLifecycle()
+    val mode by vm.mode.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val names by vm.names.collectAsStateWithLifecycle()
+    val isOwn by vm.isOwn.collectAsStateWithLifecycle()
+    LaunchedEffect(isOwn) { if (isOwn) onOwn() }
+    val context = LocalContext.current
+    PlannerContent(
+        vm.picks, mode, state, names, now,
+        onMode = vm::setMode, onRetry = vm::retry,
+        onProgramme = onProgramme, onGuide = onOwn, onShare = { share(context, it) },
+        shared = SharedView(own.size, vm::use),
+    )
+}
 
 class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     private val data = FernseherData.get(app)
@@ -169,7 +227,12 @@ fun PlannerContent(
     onGuide: () -> Unit = {},
     onShare: (String) -> Unit = {},
     reminders: @Composable (Modifier) -> Unit = {},
+    shared: SharedView? = null,
 ) {
+    // A shared selection is only looked at: nothing to remove, clear or be reminded of.
+    val remove = onRemove.takeIf { shared == null }
+    val clear = onClear.takeIf { shared == null }
+    val remind: @Composable (Modifier) -> Unit = if (shared == null) reminders else { _ -> }
     Column(
         Modifier
             .fillMaxSize()
@@ -192,6 +255,7 @@ fun PlannerContent(
             )
             ModeChoice(mode, onMode)
         }
+        shared?.let { SharedNotice(picks.size, it, Modifier.padding(horizontal = Spacing.L)) }
 
         when (state) {
             null -> Unit
@@ -206,12 +270,12 @@ fun PlannerContent(
             }
             is PlanState.Loading -> {
                 Working(Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders) }
+                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind) }
             }
-            is PlanState.Ready -> Plan(state.plan, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders)
+            is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind)
             is PlanState.Failed -> {
                 Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, onRemove, onProgramme, onShare, onClear, reminders) }
+                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind) }
             }
         }
     }
@@ -268,10 +332,10 @@ private fun Plan(
     picks: List<Pick>,
     names: Map<String, String>,
     now: Instant,
-    onRemove: (Long) -> Unit,
+    onRemove: ((Long) -> Unit)?,
     onProgramme: (Long) -> Unit,
     onShare: (String) -> Unit,
-    onClear: () -> Unit,
+    onClear: (() -> Unit)?,
     reminders: @Composable (Modifier) -> Unit,
 ) {
     val result = plan.result
@@ -298,7 +362,16 @@ private fun Plan(
     Section(stringResource(R.string.planner_lost), lost, PlannerTags.LOST) { LostRow(it, row) }
     reminders(Modifier.padding(horizontal = Spacing.L))
     ShareCard(picks, result, onShare)
-    ClearButton(picks.size, onClear)
+    onClear?.let { ClearButton(picks.size, it) }
+}
+
+/** The website's notice on a shared selection, with "Use this selection". */
+@Composable
+private fun SharedNotice(count: Int, shared: SharedView, modifier: Modifier) {
+    Column(modifier.testTag(PlannerTags.SHARED), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        Notice(stringResource(R.string.planner_shared, count.toString(), shared.ownCount.toString()), Modifier.fillMaxWidth())
+        StationButton(stringResource(R.string.planner_shared_use), shared.onUse, Modifier.testTag(PlannerTags.SHARED_USE))
+    }
 }
 
 private const val LIVE = "live"
@@ -308,7 +381,7 @@ private class PlanRowContext(
     val important: Set<Long>,
     val names: Map<String, String>,
     val now: Instant,
-    val onRemove: (Long) -> Unit,
+    val onRemove: ((Long) -> Unit)?,
     val onProgramme: (Long) -> Unit,
 )
 
@@ -344,12 +417,13 @@ private fun PlanRow(a: ApiAssignment, ctx: PlanRowContext, onAir: Boolean = fals
                 .padding(start = Spacing.L, top = Spacing.M, bottom = Spacing.M),
             verticalArrangement = Arrangement.spacedBy(Spacing.Xxs),
         ) { content() }
+        val remove = ctx.onRemove ?: return@Row
         val label = stringResource(R.string.planner_remove) + ": " + a.title
         Box(
             Modifier
                 .padding(end = Spacing.S, top = Spacing.Xs)
                 .size(48.dp)
-                .clickable(role = Role.Button) { ctx.onRemove(a.event) }
+                .clickable(role = Role.Button) { remove(a.event) }
                 .semantics { contentDescription = label }
                 .testTag(PlannerTags.remove(a.event)),
             contentAlignment = Alignment.Center,

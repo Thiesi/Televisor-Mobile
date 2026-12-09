@@ -163,16 +163,18 @@ class Planner(
         rows.filter { it.hidden }.flatMap { r -> r.entry.variants.map { it.slug } }.sorted()
     }.distinctUntilChanged()
 
-    private val request: Flow<ApiPlanRequest?> = combine(picks, mode, skip) { p, m, s ->
+    private fun requestOf(picks: Flow<List<Pick>>): Flow<ApiPlanRequest?> = combine(picks, mode, skip) { p, m, s ->
         if (p.isEmpty()) null else ApiPlanRequest(p.map { ApiPickIn(it.event, it.important) }, m.code, s)
     }.distinctUntilChanged()
+
+    private val request: Flow<ApiPlanRequest?> = requestOf(picks)
 
     /** What the plan depends on, as one key (null without picks): a change means a new plan. */
     val requestKey: Flow<String?> = request.map { r -> r?.let(::keyOf) }
 
-    private suspend fun ask(r: ApiPlanRequest, epg: Long?): SavedPlan {
+    private suspend fun ask(r: ApiPlanRequest, epg: Long?, keep: Boolean = true): SavedPlan {
         val plan = SavedPlan(keyOf(r), api.plan(r), clock.instant().epochSecond, epg)
-        withContext(Dispatchers.IO) { store.save(plan) }
+        if (keep) withContext(Dispatchers.IO) { store.save(plan) }
         return plan
     }
 
@@ -197,18 +199,31 @@ class Planner(
         }
     }
 
+    /** The plan of the picks, kept for the background and for offline use. */
+    val state: Flow<PlanState> = stateOf(request, keep = true)
+
+    /**
+     * The plan of a shared selection (a `?p=` link), with this device's mode and line-up, as the
+     * website shows it. Not kept: the stored plan stays the one of the own picks.
+     */
+    fun sharedState(shared: List<Pick>): Flow<PlanState> = stateOf(requestOf(flowOf(shared)), keep = false)
+
+    /** Takes a shared selection over as the own picks (the website's "Use this selection"). */
+    fun adopt(shared: List<Pick>) = settings.setPicks(shared.take(Selection.MAX))
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state: Flow<PlanState> = combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, e, _ -> r to e }
+    private fun stateOf(request: Flow<ApiPlanRequest?>, keep: Boolean): Flow<PlanState> =
+        combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, e, _ -> r to e }
         .flatMapLatest { (r, epg) ->
             if (r == null) flowOf<PlanState>(PlanState.Empty) else flow<PlanState> {
                 val key = keyOf(r)
-                val last = withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == key }
+                val last = if (keep) withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == key } else null
                 emit(PlanState.Loading(last))
                 // Taps in a row (remove, star, …) settle into one request.
                 delay(SETTLE_MS)
                 emit(
                     try {
-                        PlanState.Ready(ask(r, epg?.epochSecond))
+                        PlanState.Ready(ask(r, epg?.epochSecond, keep))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {

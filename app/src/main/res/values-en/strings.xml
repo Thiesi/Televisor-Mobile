@@ -171,6 +171,8 @@
     <string name="planner_busy">The picked airing falls into a busy time.</string>
     <string name="planner_moved_by">Moved because it overlaps with</string>
     <string name="planner_backups">Fallback on TV:</string>
+    <string name="planner_shared">This is a shared selection with %1$s programmes. Your own selection (%2$s) is not changed unless you take this one over.</string>
+    <string name="planner_shared_use">Use this selection</string>
     <string name="planner_share">Share this selection</string>
     <string name="planner_share_note">The link contains only the picked programmes. Whoever opens it sees the plan and can take it over.</string>
     <string name="planner_share_button">Share link</string>

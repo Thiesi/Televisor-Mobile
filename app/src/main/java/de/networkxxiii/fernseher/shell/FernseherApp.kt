@@ -3,6 +3,7 @@ package de.networkxxiii.fernseher.shell
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import de.networkxxiii.fernseher.planner.PlannerScreen
+import de.networkxxiii.fernseher.planner.SharedPlanScreen
 import de.networkxxiii.fernseher.guide.PickActions
 import de.networkxxiii.fernseher.guide.LocalPickActions
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,6 +38,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
@@ -59,13 +61,6 @@ fun FernseherApp(
     opened: OpenRequest? = null,
     onOpened: () -> Unit = {},
 ) {
-    // A page asked for from outside (a reminder) opens on top of the current tab.
-    LaunchedEffect(opened) {
-        if (opened != null) {
-            navController.navigate(ProgrammeRoute(opened.programme, opened.play))
-            onOpened()
-        }
-    }
     val status by data.status.collectAsStateWithLifecycle()
     val now by rememberNow(data.clock)
     // Each time the app comes to the front: sync unless the last sync is recent.
@@ -86,6 +81,19 @@ fun FernseherApp(
             launchSingleTop = true
             restoreState = true
         }
+    }
+    // A page asked for from outside (a reminder, a website link) opens on top of the current tab; a
+    // tab asked for is selected.
+    LaunchedEffect(opened) {
+        when (opened) {
+            null -> return@LaunchedEffect
+            is OpenRequest.Programme -> navController.navigate(ProgrammeRoute(opened.id, opened.play))
+            is OpenRequest.Channel ->
+                navController.navigate(ChannelRoute(opened.slug, (opened.day ?: BroadcastDay.of(data.clock.instant())).toEpochDay()))
+            is OpenRequest.Shared -> navController.navigate(SharedPlanRoute(opened.code))
+            is OpenRequest.ToTab -> select(opened.tab)
+        }
+        onOpened()
     }
     val picked by data.picked.collectAsStateWithLifecycle()
     val pickActions = remember(picked) { PickActions(picked, data::pick) }
@@ -161,6 +169,16 @@ private fun Screens(navController: NavHostController, status: DataStatus?, now: 
                 now,
                 onProgramme = { navController.navigate(ProgrammeRoute(it)) },
                 onGuide = { onTab(Tab.Guide) },
+            )
+        }
+        composable<SharedPlanRoute> {
+            SharedPlanScreen(
+                now,
+                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onOwn = {
+                    navController.popBackStack()
+                    onTab(Tab.Planner)
+                },
             )
         }
         composable<SettingsRoute> { SettingsScreen(status, now, onSync = onRefresh) }
