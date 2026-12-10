@@ -32,6 +32,7 @@ jobs:
           retention-days: 7
           path: |
             app/build/reports/
+            app/build/outputs/roborazzi/
             core/*/build/reports/
             core/*/build/outputs/roborazzi/
             core/*/src/test/screenshots/*_compare.png
