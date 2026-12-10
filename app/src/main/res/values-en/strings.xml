@@ -47,6 +47,12 @@
     <string name="guide_today">Today</string>
     <string name="guide_day_before">Day before</string>
     <string name="guide_day_after">Day after</string>
+    <plurals name="guide_short_show">
+        <item quantity="one">%2$s: show %1$d short programme</item>
+        <item quantity="other">%2$s: show %1$d short programmes</item>
+    </plurals>
+    <string name="guide_short_title">Short programmes</string>
+    <string name="guide_started_earlier">started earlier</string>
     <string name="guide_grid_label">Programme grid, scrolls sideways</string>
     <string name="guide_nothing">There is no programme data for this day.</string>
     <string name="guide_channel_nothing">No programme data for this time.</string>

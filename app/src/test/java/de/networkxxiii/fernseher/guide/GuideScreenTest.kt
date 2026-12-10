@@ -1,6 +1,11 @@
 package de.networkxxiii.fernseher.guide
 
 import androidx.compose.ui.test.assert
+import de.networkxxiii.fernseher.programme.ProgrammeTags
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.networkxxiii.fernseher.MainActivity
+import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.TestFixtures
 import de.networkxxiii.fernseher.shell.Tab
@@ -51,10 +57,61 @@ class GuideScreenTest {
         tag(GuideTags.DAY).assertTextContains("09.12.", substring = true)
         tag(GuideTags.channel("das-erste")).assertTextContains("01", substring = true)
         tag(programmeTag(1)).assert(
-            hasContentDescription("12:00 bis 13:15, Mittagsmagazin, Mit Wetter und Börse, Läuft, Nachrichten"),
+            hasContentDescription("12:00 bis 13:15, hat früher begonnen, Mittagsmagazin, Mit Wetter und Börse, Läuft, Nachrichten"),
         )
         // Too short to show text, but TalkBack still hears it.
         tag(programmeTag(12)).assert(hasContentDescription("14:00 bis 14:05, Kurz, Nachrichten"))
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun aProgrammeThatBeganLeftOfTheViewIsMarked() {
+        // The grid opens at 12:30: the Mittagsmagazin (12:00) began left of it, the 13:15 programme didn't.
+        tag(programmeTag(1)).assert(hasContentDescription("hat früher begonnen", substring = true))
+        tag(programmeTag(2)).assert(hasContentDescription("13:15 bis 14:00, Nachrichten am Mittag", substring = true))
+        compose.onNode(hasTestTag(programmeTag(2)) and hasContentDescription("hat früher begonnen", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun shortProgrammesOpenFromTheChannelCell() {
+        // At 12:30 the five-minute "Kurz" (14:00) is out of view: no "+n" yet.
+        tag(GuideTags.shorts("zdf")).assertDoesNotExist()
+        scrollGridBy(minutes = 75)
+        tag(GuideTags.shorts("zdf"))
+            .assert(hasContentDescription("ZDF: 1 kurze Sendung zeigen"))
+            .performClick()
+        tag(GuideTags.SHORT_SHEET).assertIsDisplayed()
+        compose.onNode(hasTestTag(programmeTag(12)) and hasAnyAncestor(hasTestTag(GuideTags.SHORT_SHEET)))
+            .assertTextContains("Kurz")
+            .performClick()
+        tag(GuideTags.SHORT_SHEET).assertDoesNotExist()
+        tag(ProgrammeTags.TITLE).assertTextContains("Kurz")
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun aNarrowCellOpensTheShortProgrammes() {
+        scrollGridBy(minutes = 75)
+        tag(programmeTag(12)).performClick()
+        tag(GuideTags.SHORT_SHEET).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("src/test/screenshots/guide-short-sheet.png", roborazziOptions = options)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun aHiddenGenreLeavesNoShortProgramme() {
+        FernseherData.get(compose.activity.application).settings.setHiddenGenres(setOf("news"))
+        compose.waitForIdle()
+        scrollGridBy(minutes = 75)
+        // "Kurz" is news: a gap, and nothing to count.
+        tag(GuideTags.shorts("zdf")).assertDoesNotExist()
+    }
+
+    private fun scrollGridBy(minutes: Int) {
+        val px = with(compose.density) { (MinuteWidth * minutes).toPx() }
+        tag(GuideTags.GRID).performSemanticsAction(SemanticsActions.ScrollBy) { it(px, 0f) }
+        compose.waitForIdle()
     }
 
     @Test

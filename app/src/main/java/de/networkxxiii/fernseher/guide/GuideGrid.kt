@@ -2,6 +2,16 @@ package de.networkxxiii.fernseher.guide
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -143,6 +153,14 @@ class GridScroll(initial: Float) : ScrollableState {
     }
 }
 
+/**
+ * Programmes this short draw no text in their cell (see [GridCell]): a row lists those in its visible
+ * part in a sheet (the website lists cells of up to two 5-minute slots under the row).
+ */
+private const val SHORT_MINUTES = 12L
+
+internal fun Programme.isShort() = Duration.between(start, end).toMinutes() < SHORT_MINUTES
+
 /** Where a programme or tick sits on the day's track, in pixels. */
 private data class Span(val start: Float, val width: Float)
 
@@ -171,6 +189,8 @@ fun GuideGrid(
     val dayMinutes = Duration.between(dayStart, BroadcastDay.end(day)).toMinutes()
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.guide_grid_label)
+    // The sheet of a row's short programmes, as they were when it was opened.
+    var sheet by remember(day) { mutableStateOf<Pair<LineupEntry, List<Programme>>?>(null) }
 
     fun x(t: Instant) = Duration.between(dayStart, t).seconds / 60f * minutePx
 
@@ -200,6 +220,15 @@ fun GuideGrid(
             Ruler(dayStart, dayMinutes, minutePx, channelPx, scroll)
             LazyColumn(Modifier.fillMaxSize()) {
                 items(channels, key = { it.channel.slug }) { row ->
+                    // The short programmes in the row's visible part, without hidden genres; the
+                    // count changes only now and then while scrolling, so it recomposes rarely.
+                    val shorts by remember(row, hidden, viewportPx, dayStart) {
+                        derivedStateOf {
+                            val a = scroll.offset
+                            val b = a + viewportPx
+                            row.programmes.filter { it.isShort() && !Filters.hidden(it, hidden) && x(it.end) > a && x(it.start) < b }
+                        }
+                    }
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -215,13 +244,30 @@ fun GuideGrid(
                                 if (Filters.hidden(p, hidden)) {
                                     HiddenCell(Modifier.layoutId(s))
                                 } else {
-                                    GridCell(p, genres[p.genre], now, s, scroll, Modifier.layoutId(s).clickable { onProgramme(p.id) })
+                                    // A cell too narrow to read (or to hit) opens the row's short programmes.
+                                    GridCell(
+                                        p, genres[p.genre], now, s, scroll,
+                                        Modifier.layoutId(s).clickable {
+                                            if (p.isShort()) sheet = row.channel to shorts.ifEmpty { listOf(p) } else onProgramme(p.id)
+                                        },
+                                    )
                                 }
                             }
                         }
                         ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight()) { onChannel(row.channel.slug) }
+                        if (shorts.isNotEmpty()) {
+                            Box(Modifier.width(ChannelColumn).fillMaxHeight(), contentAlignment = Alignment.BottomEnd) {
+                                ShortToggle(shorts.size, row.channel) { sheet = row.channel to shorts }
+                            }
+                        }
                     }
                 }
+            }
+        }
+        sheet?.let { (channel, list) ->
+            ShortSheet(channel, list, genres, now, onDismiss = { sheet = null }) {
+                sheet = null
+                onProgramme(it)
             }
         }
         val nowX = x(now)
@@ -231,6 +277,67 @@ fun GuideGrid(
                 if (lineX >= channelPx && lineX <= size.width) {
                     drawLine(StationColors.Steel, Offset(lineX, 0f), Offset(lineX, size.height), 2.dp.toPx())
                 }
+            }
+        }
+    }
+}
+
+/** The website's `.more-toggle`: "+n" at the channel cell's lower corner, with a 48 dp target. */
+@Composable
+private fun ShortToggle(n: Int, channel: LineupEntry, onClick: () -> Unit) {
+    val spoken = pluralStringResource(R.plurals.guide_short_show, n, n, channel.name)
+    Box(
+        Modifier
+            .size(48.dp)
+            .testTag(GuideTags.shorts(channel.slug))
+            .clickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = spoken
+                role = Role.Button
+            },
+        contentAlignment = Alignment.BottomEnd,
+    ) {
+        Text(
+            "+$n",
+            style = MonoSmall,
+            color = StationColors.Steel,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(end = 4.dp, bottom = 4.dp)
+                .widthIn(min = 30.dp)
+                .background(StationColors.BackgroundRaised)
+                .border(1.dp, StationColors.Line)
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** A row's short programmes, readable: each as a list row that opens its page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShortSheet(
+    channel: LineupEntry,
+    list: List<Programme>,
+    genres: Map<String, Genre>,
+    now: Instant,
+    onDismiss: () -> Unit,
+    onProgramme: (Long) -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = StationColors.Panel,
+        contentColor = StationColors.Text,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = StationColors.FieldEdge) },
+        modifier = Modifier.testTag(GuideTags.SHORT_SHEET),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp).semantics(mergeDescendants = true) { heading() }) {
+            Text(String.format(java.util.Locale.ROOT, "%02d", channel.number) + "  " + channel.name.uppercaseForUi(), style = MonoSmall, color = StationColors.TextMuted)
+            Text(stringResource(R.string.guide_short_title), style = MaterialTheme.typography.titleMedium, color = StationColors.Text)
+        }
+        LazyColumn(Modifier.padding(bottom = 16.dp)) {
+            items(list, key = { it.id }) { p ->
+                ProgrammeItem(p, genres[p.genre], now, onClick = { onProgramme(p.id) })
             }
         }
     }
@@ -342,9 +449,12 @@ private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scro
     val edge = genre?.colour?.let(GenreColors::colorFromHex)
     val minutes = Duration.between(p.start, p.end).toMinutes()
     val keepPx = with(LocalDensity.current) { 72.dp.toPx() }
+    // The website's "◂" before the time of a programme that began left of the visible part.
+    val cut by remember(span) { derivedStateOf { scroll.offset > span.start + 0.5f } }
     // TalkBack hears the whole programme, whatever the cell has room to show.
     val spoken = listOfNotNull(
         stringResource(R.string.now_time_range, Formats.hm(p.start), Formats.hm(p.end)),
+        if (cut) stringResource(R.string.guide_started_earlier) else null,
         p.title,
         p.subtitle.ifEmpty { null },
         if (onAir) stringResource(de.networkxxiii.fernseher.core.ui.R.string.lamp_on_now) else null,
@@ -379,7 +489,7 @@ private fun GridCell(p: Programme, genre: Genre?, now: Instant, span: Span, scro
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             TimeAndMarks(
-                time = { Text(Formats.hm(p.start), style = MonoSmall, color = StationColors.TextMuted, maxLines = 1) },
+                time = { Text((if (cut) "◂ " else "") + Formats.hm(p.start), style = MonoSmall, color = StationColors.TextMuted, maxLines = 1) },
                 marks = {
                     if (picked) Text("✓", style = MonoSmall, color = StationColors.Steel, modifier = Modifier.testTag(pickTag(p.id)))
                     if (onAir) OnAirLamp()

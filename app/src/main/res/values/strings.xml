@@ -55,6 +55,12 @@
     <string name="guide_day_before">Vortag</string>
     <string name="guide_day_after">Folgetag</string>
     <string name="guide_grid_label">Programmraster, seitlich scrollbar</string>
+    <plurals name="guide_short_show">
+        <item quantity="one">%2$s: %1$d kurze Sendung zeigen</item>
+        <item quantity="other">%2$s: %1$d kurze Sendungen zeigen</item>
+    </plurals>
+    <string name="guide_short_title">Kurze Sendungen</string>
+    <string name="guide_started_earlier">hat früher begonnen</string>
     <string name="guide_nothing">Für diesen Tag gibt es keine Programmdaten.</string>
     <string name="guide_channel_nothing">Keine Programmdaten für diese Zeit.</string>
 

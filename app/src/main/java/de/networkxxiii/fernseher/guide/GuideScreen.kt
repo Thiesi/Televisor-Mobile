@@ -68,7 +68,9 @@ object GuideTags {
     const val HIDDEN = "guide_hidden"
     const val VIEW_GRID = "guide_view_grid"
     const val VIEW_LIST = "guide_view_list"
+    const val SHORT_SHEET = "guide_short_sheet"
     fun channel(slug: String) = "guide_channel_$slug"
+    fun shorts(slug: String) = "guide_shorts_$slug"
 }
 
 @Composable
