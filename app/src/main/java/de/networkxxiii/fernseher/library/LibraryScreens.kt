@@ -73,6 +73,7 @@ object LibraryTags {
     const val SIGNED_OUT = "library_signed_out"
     const val PROBLEM = "library_problem"
     const val REFRESH = "library_refresh"
+    const val RELOAD = "library_reload"
     const val TO_CLIPS = "library_to_clips"
     const val TO_DOWNLOADS = "library_to_downloads"
     fun download(id: Long) = "download_$id"
@@ -126,6 +127,7 @@ fun DownloadsScreen(
     Handouts(vm.actions.handouts)
     DownloadsContent(
         shelf, now, problem, busy, onBack, onProgramme, onCut, onClips,
+        onReload = vm::reload,
         onPlay = { vm.actions.play(lang, it) },
         onSave = { vm.actions.save(lang, it) },
         onRetry = { vm.actions.retry(lang, it) },
@@ -147,6 +149,7 @@ fun DownloadsContent(
     onSave: (ApiDownload) -> Unit,
     onRetry: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onReload: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val list = shelf.value()
@@ -159,7 +162,7 @@ fun DownloadsContent(
         }
         val listed = list?.downloads.orEmpty().map { it.id }.toSet()
         item(key = "state") {
-            ShelfState(shelf, problem?.takeIf { it.about !in listed }, empty = list?.downloads?.isEmpty() == true, emptyText = R.string.library_no_downloads)
+            ShelfState(shelf, problem?.takeIf { it.about !in listed }, empty = list?.downloads?.isEmpty() == true, emptyText = R.string.library_no_downloads, onReload)
         }
         items(list?.downloads.orEmpty(), key = { it.id }) { d ->
             DownloadRow(d, lang, now, d.id in busy, problem?.takeIf { it.about == d.id }, onProgramme, onCut, onPlay, onSave, onRetry, onDelete)
@@ -188,6 +191,7 @@ fun ClipsScreen(
     Handouts(vm.actions.handouts)
     ClipsContent(
         shelf, now, problem, busy, onBack, onProgramme, onDownloads,
+        onReload = vm::reload,
         onPlay = { c, p -> vm.actions.playClip(lang, c, p) },
         onSave = { c, p -> vm.actions.saveClip(lang, c, p) },
         onSend = { vm.actions.send(lang, it) },
@@ -212,6 +216,7 @@ fun ClipsContent(
     onRetry: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onCatbird: (String) -> Unit,
+    onReload: () -> Unit = {},
 ) {
     val lang = uiLanguage()
     val list = shelf.value()
@@ -224,7 +229,7 @@ fun ClipsContent(
         }
         val listed = list?.clips.orEmpty().map { it.id }.toSet()
         item(key = "state") {
-            ShelfState(shelf, problem?.takeIf { it.about !in listed }, empty = list?.clips?.isEmpty() == true, emptyText = R.string.library_no_clips)
+            ShelfState(shelf, problem?.takeIf { it.about !in listed }, empty = list?.clips?.isEmpty() == true, emptyText = R.string.library_no_clips, onReload)
         }
         items(list?.clips.orEmpty(), key = { it.id }) { c ->
             ClipRow(
@@ -266,36 +271,44 @@ private fun Head(title: String, onBack: () -> Unit, extra: @Composable ColumnSco
     }
 }
 
-/** "Storage: 1.4 GB / 50 GB · free on disk 120 GB": the values are readings, in the reading colour. */
+/** "Storage: 1.4 GB / 50 GB · free on disk 120 GB": used and free are readings, in the reading colour; the quota is a limit. */
 @Composable
 private fun Storage(list: ApiDownloadList, lang: String) {
     val used = LibraryText.size(list.used, lang)
     val quota = LibraryText.size(list.quota, lang)
     val template = stringResource(R.string.library_storage, "\u0001", "\u0002") +
         (list.free?.let { " · " + stringResource(R.string.library_storage_free, "\u0003") } ?: "")
-    val values = mapOf('\u0001' to used, '\u0002' to quota, '\u0003' to LibraryText.size(list.free, lang))
+    val readings = mapOf('\u0001' to used, '\u0003' to LibraryText.size(list.free, lang))
     val text = buildAnnotatedString {
         template.forEach { ch ->
-            val value = values[ch]
-            if (value != null) withStyle(SpanStyle(color = StationColors.Reading)) { append(value) } else append(ch)
+            val reading = readings[ch]
+            when {
+                reading != null -> withStyle(SpanStyle(color = StationColors.Reading)) { append(reading) }
+                ch == '\u0002' -> append(quota)
+                else -> append(ch)
+            }
         }
     }
     Text(text, style = MonoSmall, color = StationColors.TextMuted, modifier = Modifier.testTag(LibraryTags.STORAGE))
 }
 
 @Composable
-private fun <T> ShelfState(shelf: Shelf<T>, problem: Problem?, empty: Boolean, emptyText: Int) {
+private fun <T> ShelfState(shelf: Shelf<T>, problem: Problem?, empty: Boolean, emptyText: Int, onReload: () -> Unit) {
     Column(Modifier.padding(horizontal = Spacing.L), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         // A refused action about the whole page (or an item no longer listed).
         problem?.let { Notice(it.no.text(), Modifier.fillMaxWidth().testTag(LibraryTags.PROBLEM), warning = true) }
         when (shelf) {
             Shelf.SignedOut -> TestCard(stringResource(R.string.library_sign_in_needed), Modifier.fillMaxWidth().testTag(LibraryTags.SIGNED_OUT))
             Shelf.Loading -> Text("…", style = MonoSmall, color = StationColors.TextMuted)
-            is Shelf.Failed -> Notice(
-                shelf.message ?: stringResource(if (shelf.offline) R.string.library_offline else R.string.library_failed),
-                Modifier.fillMaxWidth(),
-                warning = true,
-            )
+            is Shelf.Failed -> {
+                Notice(
+                    shelf.message ?: stringResource(if (shelf.offline) R.string.library_offline else R.string.library_failed),
+                    Modifier.fillMaxWidth(),
+                    warning = true,
+                )
+                // It tries again by itself in half a minute; this is for now.
+                StationButton(stringResource(R.string.library_retry), onReload, Modifier.testTag(LibraryTags.RELOAD), kind = ButtonKind.Secondary)
+            }
             is Shelf.Ready -> if (empty) TestCard(stringResource(emptyText), Modifier.fillMaxWidth().testTag(LibraryTags.EMPTY))
         }
         if (shelf !is Shelf.SignedOut) Box(Modifier.fillMaxWidth().height(1.dp).background(StationColors.Line))
@@ -402,7 +415,8 @@ private fun DownloadRow(
         if (d.status == ApiDownload.FAILED || d.status == ApiDownload.CANCELLED) {
             StationButton(stringResource(R.string.library_retry), { onRetry(d.id) }, Modifier.testTag(LibraryTags.retry(d.id)), kind = ButtonKind.Ghost, enabled = !busy)
         }
-        val label = stringResource(R.string.library_delete_download)
+        // "Stop" says itself; the ✕ needs words for TalkBack.
+        val label = stringResource(if (d.active) R.string.library_stop else R.string.library_delete_download)
         StationButton(
             if (d.active) stringResource(R.string.library_stop) else "✕",
             { onDelete(d.id) },

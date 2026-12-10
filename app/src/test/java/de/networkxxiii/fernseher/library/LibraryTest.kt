@@ -46,6 +46,7 @@ class LibraryTest {
 
     @Volatile private var downloads = DOWNLOADS
     @Volatile private var mediaDownloads = """{"downloads":[],"used":0,"quota":0}"""
+    @Volatile private var down = false
     @Volatile private var cutAnswer: MockResponse = MockResponse(code = 201, body = """{"id":40,"status":"queued"}""")
 
     private val data = TestDataRule(TestFixtures.WITH_PROGRAMME, token = "tok") {
@@ -58,6 +59,7 @@ class LibraryTest {
                 fun ok(json: String, code: Int = 200) = MockResponse(code = code, body = json)
                 return when {
                     path == "/api/v1/events/3" -> ok(EVENT)
+                    down && path == "/api/v1/me/downloads" -> MockResponse(code = 503, body = "<html>Service Unavailable</html>")
                     path == "/api/v1/me/downloads" && request.method == "GET" ->
                         ok(if (request.url.queryParameter("media") != null) mediaDownloads else downloads)
                     path == "/api/v1/me/downloads" && request.method == "POST" -> {
@@ -195,6 +197,27 @@ class LibraryTest {
             }
             // On to the clips, where the new one is being cut.
             waitForTag(LibraryTags.CLIPS)
+            // Back to the downloads from there, and Back again: Settings, not the downloads twice.
+            click(LibraryTags.TO_DOWNLOADS)
+            waitForTag(LibraryTags.DOWNLOADS)
+            it.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            waitForTag(AccountTags.DOWNLOADS)
+            assertTrue(!shown(LibraryTags.DOWNLOADS))
+        }
+    }
+
+    @Test
+    fun aListThatCouldNotLoadOffersToTryAgain() {
+        down = true
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click(Tab.Settings.navTag)
+            click(AccountTags.DOWNLOADS)
+            waitForTag(LibraryTags.RELOAD)
+            // The proxy's page says nothing to the person: the app's own sentence instead.
+            assertTrue(compose.onAllNodes(hasText("Service Unavailable", substring = true)).fetchSemanticsNodes().isEmpty())
+            down = false
+            click(LibraryTags.RELOAD)
+            waitForTag(LibraryTags.download(7))
         }
     }
 

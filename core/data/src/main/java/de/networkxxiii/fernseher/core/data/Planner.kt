@@ -215,7 +215,8 @@ class Planner(
             // New programme data may have moved or dropped a planned airing: noted until dismissed.
             var found = old?.let { PlanChanges.between(it, plan, clock.instant()) }.orEmpty()
             // With picks added or removed as well, a pick may have moved for one of them, which is no
-            // news: then only an airing the new data moved or dropped counts.
+            // news: then only an airing the new data moved or dropped counts. An airing missing from the
+            // device's data (not synced yet) counts as dropped: rather a notice too many than one lost.
             if (old != null && !PlanChanges.samePicks(old.key, plan.key)) {
                 found = found.filter { c -> airingStart(c.was ?: c.event) != c.from }
             }

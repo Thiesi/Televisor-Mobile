@@ -19,6 +19,9 @@ import de.networkxxiii.fernseher.core.data.Library
 import de.networkxxiii.fernseher.core.data.Shelf
 import de.networkxxiii.fernseher.shell.EditorRoute
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +76,7 @@ class LibraryActions(private val scope: CoroutineScope, private val library: Lib
         }
     }
 
-    fun start(lang: String, media: Long, quality: String, event: Long?) = run(media, { library.start(lang, media, quality, event) })
+    fun start(lang: String, media: Long, quality: String, event: Long?) = run(mediaKey(media), { library.start(lang, media, quality, event) })
 
     fun retry(lang: String, download: Long) = run(download, { library.retry(lang, download) })
 
@@ -104,14 +107,30 @@ class LibraryActions(private val scope: CoroutineScope, private val library: Lib
 
 private fun ApiClip.type() = if (kind == ApiClip.AUDIO) LibraryFiles.AUDIO else LibraryFiles.VIDEO
 
+/**
+ * The key of a Mediathek entry in [LibraryActions.busy] and [Problem.about]: negative, apart from
+ * the downloads' and clips' own ids, which are keyed as they are.
+ */
+fun mediaKey(media: Long): Long = -media
+
 /** The downloads and clips pages. */
 class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     private val library = FernseherData.get(app).library
     val actions = LibraryActions(viewModelScope, library)
 
-    fun downloads(lang: String): Flow<Shelf<ApiDownloadList>> = library.downloads(lang)
+    // Kept across a turned screen (one list, not a new request and a blank page).
+    private val downloadLists = mutableMapOf<String, StateFlow<Shelf<ApiDownloadList>>>()
+    private val clipLists = mutableMapOf<String, StateFlow<Shelf<ApiClipList>>>()
 
-    fun clips(lang: String): Flow<Shelf<ApiClipList>> = library.clips(lang)
+    fun downloads(lang: String): StateFlow<Shelf<ApiDownloadList>> = downloadLists.getOrPut(lang) {
+        library.downloads(lang).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Shelf.Loading)
+    }
+
+    fun clips(lang: String): StateFlow<Shelf<ApiClipList>> = clipLists.getOrPut(lang) {
+        library.clips(lang).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Shelf.Loading)
+    }
+
+    fun reload() = library.reload()
 }
 
 /** A part in the editor, as typed: the times as text. */
@@ -135,7 +154,7 @@ sealed interface Film {
 }
 
 /** The clip editor (the website's `edit.html`): the film in a player and the parts to keep. */
-class EditorViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
+class EditorViewModel(app: Application, private val handle: SavedStateHandle) : AndroidViewModel(app) {
     private val library = FernseherData.get(app).library
     val id = handle.toRoute<EditorRoute>().download
 
@@ -147,9 +166,12 @@ class EditorViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     /** Whether the person may send to Catbird: the note about "Sound only" is for them. */
     val canSend: StateFlow<Boolean> = _canSend.asStateFlow()
 
-    val rows = MutableStateFlow(listOf(PartRow()))
-    val joined = MutableStateFlow(false)
-    val kind = MutableStateFlow(ApiClip.VIDEO)
+    // The typed parts and choices outlive the process (the person may look up times in another app).
+    val rows = MutableStateFlow(
+        handle.get<ArrayList<String>>(ROWS)?.chunked(2)?.map { PartRow(it[0], it.getOrElse(1) { "" }) }?.ifEmpty { null } ?: listOf(PartRow()),
+    )
+    val joined: MutableStateFlow<Boolean> = handle.getMutableStateFlow(JOINED, false)
+    val kind: MutableStateFlow<String> = handle.getMutableStateFlow(KIND, ApiClip.VIDEO)
 
     private val _problem = MutableStateFlow<EditorProblem?>(null)
     val problem: StateFlow<EditorProblem?> = _problem.asStateFlow()
@@ -168,13 +190,13 @@ class EditorViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     val player: Player?
         get() = exo
 
-    private var loadedLang: String? = null
+    private var loading: Job? = null
 
+    /** Finds the film and its link, once: again only after a failure (another language changes nothing here). */
     fun load(lang: String) {
-        if (loadedLang == lang && _film.value !is Film.Failed) return
-        loadedLang = lang
+        if (_film.value is Film.Ready || _film.value is Film.Missing || loading?.isActive == true) return
         _film.value = Film.Loading
-        viewModelScope.launch {
+        loading = viewModelScope.launch {
             val shelf = library.downloads(lang).first { it !is Shelf.Loading }
             val download = (shelf as? Shelf.Ready)?.value?.downloads?.firstOrNull { it.id == id }
             if (shelf is Shelf.Failed) {
@@ -198,16 +220,21 @@ class EditorViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
         }
     }
 
+    private fun keep(list: List<PartRow>) {
+        rows.value = list
+        handle[ROWS] = ArrayList(list.flatMap { listOf(it.start, it.end) })
+    }
+
     fun setRow(index: Int, row: PartRow) {
-        rows.value = rows.value.toMutableList().also { if (index in it.indices) it[index] = row }
+        keep(rows.value.toMutableList().also { if (index in it.indices) it[index] = row })
     }
 
     fun addRow() {
-        if (rows.value.size < Library.MAX_PARTS) rows.value += PartRow()
+        if (rows.value.size < Library.MAX_PARTS) keep(rows.value + PartRow())
     }
 
     fun removeRow(index: Int) {
-        rows.value = rows.value.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(PartRow()) }
+        keep(rows.value.filterIndexed { i, _ -> i != index }.ifEmpty { listOf(PartRow()) })
     }
 
     fun cut(lang: String) {
@@ -247,6 +274,12 @@ class EditorViewModel(app: Application, handle: SavedStateHandle) : AndroidViewM
     }
 
     private class IncompletePart : Exception()
+
+    private companion object {
+        const val ROWS = "rows"
+        const val JOINED = "joined"
+        const val KIND = "kind"
+    }
 
     /** The website's form rows: empty rows don't count, a row with one time is incomplete; sorted by start. */
     private fun parse(rows: List<PartRow>): List<Pair<Double, Double>> = rows.mapNotNull { row ->

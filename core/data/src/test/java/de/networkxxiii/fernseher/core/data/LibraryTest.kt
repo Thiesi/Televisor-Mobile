@@ -10,9 +10,10 @@ import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import de.networkxxiii.fernseher.core.api.ApiDownloadList
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
@@ -37,6 +38,8 @@ class LibraryTest {
     @Volatile private var status = "running"
     @Volatile private var version = 1
     @Volatile private var refuse = false
+    @Volatile private var down = false
+    @Volatile private var notModified = 0
 
     private fun list() = """{"downloads":[{"id":7,"media":501,"title":"Tatort","quality":"hd","status":"$status","bytes_done":10,"bytes_total":100}],"used":100,"quota":1000,"free":null}"""
 
@@ -47,11 +50,12 @@ class LibraryTest {
                 val path = request.url.encodedPath
                 calls += "${request.method} $path${request.url.query?.let { "?$it" } ?: ""}"
                 if (refuse) return MockResponse(code = 401, body = """{"error":{"status":401,"message":"Signed out","code":"token"}}""")
+                if (down) return MockResponse(code = 502, body = "<html>Bad Gateway</html>")
                 assertEquals("Bearer tok", request.headers["Authorization"])
                 return when {
                     request.method == "GET" && path.endsWith("/me/downloads") -> {
                         val etag = "\"v$version\""
-                        if (request.headers["If-None-Match"] == etag) MockResponse(code = 304)
+                        if (request.headers["If-None-Match"] == etag) MockResponse(code = 304).also { notModified++ }
                         else MockResponse.Builder().code(200).addHeader("ETag", etag).body(list()).build()
                     }
                     request.method == "POST" && path.endsWith("/me/downloads") -> {
@@ -79,15 +83,71 @@ class LibraryTest {
     fun whileADownloadRunsTheListLooksAgainUntilItIsDone() = runBlocking {
         withContext(Dispatchers.Default) {
             withTimeout(5_000) {
-                val shelves = library.downloads("de").filterIsInstance<Shelf.Ready<*>>()
-                    .take(3).toList().map { (it.value as de.networkxxiii.fernseher.core.api.ApiDownloadList) }
+                val shelves = mutableListOf<ApiDownloadList>()
+                library.downloads("de").filterIsInstance<Shelf.Ready<*>>().first { shelf ->
+                    shelves += shelf.value as ApiDownloadList
+                    // Done on the server after a few looks: the next answer is a new list.
+                    if (shelves.size == 3) {
+                        status = "done"
+                        version++
+                    }
+                    shelves.last().downloads.single().status == ApiDownload.DONE
+                }
                 assertEquals(ApiDownload.RUNNING, shelves.first().downloads.single().status)
-                assertEquals(listOf(100L, 100L, 100L), shelves.map { it.used })
             }
         }
         // Unchanged answers came back as 304 after the first.
-        assertTrue(calls.toString(), gets() >= 3)
+        assertTrue(calls.toString(), notModified >= 2)
         assertEquals("GET /api/v1/me/downloads?lang=de", calls.first())
+    }
+
+    @Test
+    fun withNothingUnderWayTheListStopsLooking() = runBlocking {
+        status = "done"
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                launch {
+                    library.downloads("de").collect {}
+                }.also { job ->
+                    while (gets() == 0) delay(10)
+                    // Many poll periods later, still the one look.
+                    delay(500)
+                    job.cancel()
+                }
+            }
+        }
+        assertEquals(calls.toString(), 1, gets())
+    }
+
+    @Test
+    fun aListThatFailedLoadsAgainOnRetryAndShowsNoProxyText(): Unit = runBlocking {
+        down = true
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                library.downloads("de").first { shelf ->
+                    if (shelf is Shelf.Failed) {
+                        // A proxy's page is no sentence for the person: the app says it in its own words.
+                        assertEquals(null, shelf.message)
+                        down = false
+                        library.reload()
+                    }
+                    shelf is Shelf.Ready
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aPageOpenedAgainShowsTheLastListAtOnce(): Unit = runBlocking {
+        status = "done"
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                library.downloads("de").first { it is Shelf.Ready }
+                down = true
+                // Coming back (from a player, say): the list is there before any answer, not "loading".
+                assertTrue(library.downloads("de").first() is Shelf.Ready)
+            }
+        }
     }
 
     @Test

@@ -11,6 +11,7 @@ import de.networkxxiii.fernseher.library.LibraryActions
 import de.networkxxiii.fernseher.library.LibraryText
 import de.networkxxiii.fernseher.library.Problem
 import de.networkxxiii.fernseher.library.downloadStatusName
+import de.networkxxiii.fernseher.library.mediaKey
 import de.networkxxiii.fernseher.library.qualityName
 import de.networkxxiii.fernseher.library.text
 import kotlinx.coroutines.flow.flowOf
@@ -227,7 +228,12 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
     val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.account.state.value is AccountState.SignedIn)
 
-    fun downloads(lang: String, media: List<Long>): Flow<Shelf<ApiDownloadList>> = data.library.downloads(lang, media)
+    private val downloadLists = mutableMapOf<String, StateFlow<Shelf<ApiDownloadList>>>()
+
+    /** The person's downloads of these entries, kept across a turned screen. */
+    fun downloads(lang: String, media: List<Long>): StateFlow<Shelf<ApiDownloadList>> = downloadLists.getOrPut("$lang|$media") {
+        data.library.downloads(lang, media).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Shelf.Loading)
+    }
 
     private companion object {
         const val AUTOPLAYED = "autoplayed"
@@ -783,12 +789,12 @@ private fun MediaDownloadRow(m: ApiMedia, downloads: MediaDownloads) {
                 .semantics { contentDescription = label }
                 .testTag(ProgrammeTags.download(m.id)),
             kind = ButtonKind.Secondary,
-            enabled = m.id !in downloads.busy,
+            enabled = mediaKey(m.id) !in downloads.busy,
         )
     } else if (have.isEmpty() && m.streams.isNotEmpty()) {
         Text(stringResource(R.string.library_stream_only), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
     }
-    downloads.problem?.takeIf { it.about == m.id || have.any { d -> d.id == it.about } }?.let {
+    downloads.problem?.takeIf { it.about == mediaKey(m.id) || have.any { d -> d.id == it.about } }?.let {
         Text(it.no.text(), style = MaterialTheme.typography.bodySmall, color = StationColors.Amber)
     }
 }

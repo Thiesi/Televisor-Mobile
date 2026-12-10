@@ -19,7 +19,8 @@ class ClipTimesTest {
 
     @Test
     fun whatIsNotATimeIsSaidSo() {
-        for (t in listOf("45:60", "1:60:00", "abc", "1:2:3:4", "-5", "45:")) {
+        // Absurdly long numbers too: they are no time, and nothing overflows.
+        for (t in listOf("45:60", "1:60:00", "abc", "1:2:3:4", "-5", "45:", "1:99999999999:00", "99999999999999999999:00")) {
             assertThrows(t, ClipTimes.NotATime::class.java) { ClipTimes.parse(t) }
         }
     }

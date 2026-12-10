@@ -1,10 +1,12 @@
 package de.networkxxiii.fernseher.core.data
 
+import java.util.Locale
 import kotlin.math.roundToLong
 
 /** Times in the clip editor as the website writes and reads them: "45:10", "1:28:30", "45:10,5". */
 object ClipTimes {
-    private val TIME = Regex("""^(?:(\d+):)?(?:(\d+):)?(\d+(?:[.,]\d+)?)$""")
+    // At most 5 digits per field: no film is that long, and nothing typed can overflow a number.
+    private val TIME = Regex("""^(?:(\d{1,5}):)?(?:(\d{1,5}):)?(\d{1,7}(?:[.,]\d{1,3})?)$""")
 
     /** Seconds from a typed time; null when empty. A text that is not a time throws [NotATime]. */
     fun parse(text: String): Double? {
@@ -29,8 +31,9 @@ object ClipTimes {
         val h = whole / 3600
         val m = whole % 3600 / 60
         val s = whole % 60
-        val sec = "%02d".format(s) + if (tenth != 0L) ".$tenth" else ""
-        return if (h > 0) "$h:${"%02d".format(m)}:$sec" else "$m:$sec"
+        // ASCII digits whatever the device's language: [parse] reads them back.
+        val sec = String.format(Locale.ROOT, "%02d", s) + if (tenth != 0L) ".$tenth" else ""
+        return if (h > 0) "$h:${String.format(Locale.ROOT, "%02d", m)}:$sec" else "$m:$sec"
     }
 
     /** "45:10–46:20, 1:02:00–1:03:00": a clip's parts. */

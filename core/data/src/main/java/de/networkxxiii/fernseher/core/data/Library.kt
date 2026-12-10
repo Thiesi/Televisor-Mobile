@@ -12,6 +12,7 @@ import de.networkxxiii.fernseher.core.api.Fetched
 import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.io.IOException
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -51,16 +52,28 @@ class Library(
     private val account: Account,
     private val every: Duration = POLL,
 ) {
-    // Bumped by each action: the lists on screen load again at once.
+    // Bumped by each action (and by [reload]): the lists on screen load again at once.
     private val changes = MutableStateFlow(0)
+
+    // The last list seen per request, with its ETag: a page opened again shows it at once (no blank
+    // "loading" after coming back from a player) and asks only whether it changed. Dropped on sign-out.
+    private class Seen(val value: Any, val etag: String?)
+    private val seen = ConcurrentHashMap<String, Seen>()
 
     /** The person's downloads, of the Mediathek entries [media] only if given (the programme page). */
     fun downloads(lang: String, media: List<Long>? = null): Flow<Shelf<ApiDownloadList>> =
-        shelf({ token, etag -> api.downloads(token, lang, media, etag) }) { list -> list.downloads.any { it.active } }
+        shelf("downloads|$lang|${media?.joinToString(",")}", { token, etag -> api.downloads(token, lang, media, etag) }) { list ->
+            list.downloads.any { it.active }
+        }
 
     /** The person's clips, and whether they may send to Catbird. */
     fun clips(lang: String): Flow<Shelf<ApiClipList>> =
-        shelf({ token, etag -> api.clips(token, lang, etag) }) { list -> list.clips.any { it.active } }
+        shelf("clips|$lang", { token, etag -> api.clips(token, lang, etag) }) { list -> list.clips.any { it.active } }
+
+    /** Loads the lists on screen again now (the pages' "Retry"). */
+    fun reload() {
+        changes.value++
+    }
 
     suspend fun start(lang: String, media: Long, quality: String, event: Long?): Done<ApiDownload> =
         act { api.startDownload(it, lang, ApiDownloadIn(media, quality, event)) }
@@ -85,52 +98,70 @@ class Library(
         act(change = false) { api.clipLink(it, lang, clip, position, save) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun <T> shelf(load: suspend (token: String, etag: String?) -> Fetched<T>, busy: (T) -> Boolean): Flow<Shelf<T>> =
+    private fun <T : Any> shelf(key: String, load: suspend (token: String, etag: String?) -> Fetched<T>, busy: (T) -> Boolean): Flow<Shelf<T>> =
         account.state.map { it is AccountState.SignedIn }.distinctUntilChanged().flatMapLatest { signedIn ->
-            if (!signedIn) flowOf<Shelf<T>>(Shelf.SignedOut) else flow<Shelf<T>> {
-                emit(Shelf.Loading)
-                var last: T? = null
-                var etag: String? = null
+            if (!signedIn) {
+                seen.clear()
+                flowOf<Shelf<T>>(Shelf.SignedOut)
+            } else flow<Shelf<T>> {
+                // Per sign-in: another account's lists are never shown, even for a moment.
+                val cacheKey = "${account.generation}|$key"
+                @Suppress("UNCHECKED_CAST")
+                var last: T? = seen[cacheKey]?.value as T?
+                var etag: String? = seen[cacheKey]?.etag
+                emit(last?.let { Shelf.Ready(it) } ?: Shelf.Loading)
                 while (true) {
-                    val seen = changes.value
+                    val bumped = changes.value
+                    val generation = account.generation
                     val token = account.token() ?: return@flow emit(Shelf.SignedOut)
+                    var failed = false
                     try {
                         when (val fetched = load(token, etag)) {
                             is Fetched.Fresh -> {
                                 last = fetched.body
                                 etag = fetched.etag
+                                seen[cacheKey] = Seen(fetched.body, fetched.etag)
                                 emit(Shelf.Ready(fetched.body))
                             }
-                            Fetched.NotModified -> last?.let { emit(Shelf.Ready(it)) }
+                            Fetched.NotModified -> emit(last?.let { Shelf.Ready(it) } ?: Shelf.Loading)
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {
-                        if (e.status == 401) account.forget()
-                        emit(Shelf.Failed(offline = false, message = e.text, last = last))
+                        failed = true
+                        refused(e, generation)
+                        emit(Shelf.Failed(offline = false, message = e.sentence(), last = last))
                     } catch (_: IOException) {
+                        failed = true
                         emit(Shelf.Failed(offline = true, message = null, last = last))
                     } catch (_: SerializationException) {
+                        failed = true
                         emit(Shelf.Failed(offline = false, message = null, last = last))
                     }
-                    // While something is under way, again in a few seconds; otherwise after the next action.
-                    val wait = if (last?.let(busy) == true) every.toMillis() else Long.MAX_VALUE
-                    withTimeoutOrNull(wait) { changes.first { it != seen } }
+                    // While something is under way, again in a few seconds; after a failure, in half a
+                    // minute; otherwise after the next action.
+                    val wait = when {
+                        failed -> RETRY.toMillis()
+                        last?.let(busy) == true -> every.toMillis()
+                        else -> Long.MAX_VALUE
+                    }
+                    withTimeoutOrNull(wait) { changes.first { it != bumped } }
                 }
             }
         }
 
     private suspend fun <T> act(change: Boolean = true, call: suspend (token: String) -> T): Done<T> {
+        val generation = account.generation
         val token = account.token() ?: return Done.No(offline = false, message = null, code = "signed_out")
         return try {
             Done.Ok(call(token)).also { if (change) changes.value++ }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
-            if (e.status == 401) account.forget()
+            refused(e, generation)
             // A refused action may still have changed something (a second delete): the lists look again.
             if (change) changes.value++
-            Done.No(offline = false, message = e.text, code = e.code)
+            Done.No(offline = false, message = e.sentence(), code = e.code)
         } catch (_: IOException) {
             Done.No(offline = true, message = null, code = null)
         } catch (_: SerializationException) {
@@ -138,9 +169,20 @@ class Library(
         }
     }
 
+    /** A refused token signs out, unless the person signed in again while the request was out. */
+    private fun refused(e: ApiException, generation: Int) {
+        if (e.status == 401 && account.generation == generation) account.forget()
+    }
+
+    /** The server's own sentence (from its JSON error), in the asked language; a proxy's page says nothing usable. */
+    private fun ApiException.sentence(): String? = text.takeIf { code != null }
+
     companion object {
         /** How often the lists look again while something is under way. */
         val POLL: Duration = Duration.ofSeconds(10)
+
+        /** How soon a list that couldn't be loaded tries again. */
+        val RETRY: Duration = Duration.ofSeconds(30)
 
         /** At most this many parts per clip, as the server takes them. */
         const val MAX_PARTS = 20

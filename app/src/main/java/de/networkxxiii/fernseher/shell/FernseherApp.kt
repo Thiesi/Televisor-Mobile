@@ -185,7 +185,7 @@ fun FernseherApp(
                                 onClose = { pane = null },
                                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                                 onPlanner = { select(Tab.Planner) },
-                                onDownloads = { navController.navigate(DownloadsRoute) },
+                                onDownloads = { navController.toLibrary(DownloadsRoute) },
                                 modifier = Modifier.width(paneWidth).fillMaxHeight(),
                             )
                         }
@@ -275,6 +275,14 @@ private fun PaneNavigation(
     }
 }
 
+/**
+ * Opens the downloads or clips page: back to it when it is already on the way back (never twice
+ * on the stack, whichever way round the two pages were opened), else on top.
+ */
+private inline fun <reified T : Any> NavHostController.toLibrary(route: T) {
+    if (!popBackStack<T>(inclusive = false)) navigate(route) { launchSingleTop = true }
+}
+
 /** A page of one column: at most [ReadingWidth] wide, centred in a wide window. */
 @Composable
 private fun Readable(content: @Composable () -> Unit) {
@@ -321,7 +329,7 @@ private fun Screens(
                     onProgramme = { navController.navigate(ProgrammeRoute(it)) },
                     onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                     onPlanner = { onTab(Tab.Planner) },
-                    onDownloads = { navController.navigate(DownloadsRoute) },
+                    onDownloads = { navController.toLibrary(DownloadsRoute) },
                 )
             }
         }
@@ -352,8 +360,8 @@ private fun Screens(
             Readable {
                 SettingsScreen(
                     status, now, onSync = onRefresh,
-                    onDownloads = { navController.navigate(DownloadsRoute) },
-                    onClips = { navController.navigate(ClipsRoute) },
+                    onDownloads = { navController.toLibrary(DownloadsRoute) },
+                    onClips = { navController.toLibrary(ClipsRoute) },
                 )
             }
         }
@@ -364,7 +372,7 @@ private fun Screens(
                     onBack = { navController.popBackStack() },
                     onProgramme = openProgramme,
                     onCut = { navController.navigate(EditorRoute(it)) },
-                    onClips = { navController.navigate(ClipsRoute) { popUpTo<DownloadsRoute> { inclusive = true } } },
+                    onClips = { navController.toLibrary(ClipsRoute) },
                 )
             }
         }
@@ -374,7 +382,7 @@ private fun Screens(
                     now,
                     onBack = { navController.popBackStack() },
                     onProgramme = openProgramme,
-                    onDownloads = { navController.navigate(DownloadsRoute) { popUpTo<ClipsRoute> { inclusive = true } } },
+                    onDownloads = { navController.toLibrary(DownloadsRoute) },
                 )
             }
         }
@@ -383,7 +391,10 @@ private fun Screens(
                 EditorScreen(
                     onBack = { navController.popBackStack() },
                     // The new clip is on the clips page; Back from there returns to the downloads.
-                    onCut = { navController.navigate(ClipsRoute) { popUpTo<EditorRoute> { inclusive = true } } },
+                    onCut = {
+                        navController.popBackStack<EditorRoute>(inclusive = true)
+                        navController.toLibrary(ClipsRoute)
+                    },
                 )
             }
         }
