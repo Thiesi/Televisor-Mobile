@@ -67,6 +67,8 @@ import de.networkxxiii.fernseher.core.ui.Notice
 import de.networkxxiii.fernseher.core.ui.OnAirLamp
 import de.networkxxiii.fernseher.core.ui.Spacing
 import de.networkxxiii.fernseher.core.ui.StationButton
+import androidx.compose.foundation.layout.Spacer
+import de.networkxxiii.fernseher.shell.Share
 import de.networkxxiii.fernseher.core.ui.StationCard
 import de.networkxxiii.fernseher.core.ui.StationColors
 import de.networkxxiii.fernseher.core.ui.TimeText
@@ -96,6 +98,7 @@ object ProgrammeTags {
     const val RETRY = "programme_retry"
     const val MEDIA = "programme_media"
     const val AIRINGS = "programme_airings"
+    const val SHARE = "programme_share"
     fun play(media: Long) = "programme_play_$media"
     fun open(media: Long) = "programme_open_$media"
     const val EARLIER = "programme_earlier"
@@ -210,6 +213,16 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
 }
 
 /** What the page shows of a programme: from the details when they are there, else from the cache. */
+/** "Tatort · So 13.12. 20:15 · Das Erste" and the programme's website link, for the share sheet. */
+private fun shareText(b: Basics, names: Map<String, String>, lang: String, now: Instant): String {
+    val line = listOf(
+        b.title,
+        Formats.day(Formats.calendarDay(b.start), lang, Formats.calendarDay(now)) + " " + Formats.hm(b.start),
+        names[b.channel] ?: b.channel,
+    ).joinToString(" · ")
+    return line + "\n" + Share.programmeUrl(b.programme.id)
+}
+
 private data class Basics(
     val channel: String,
     val start: Instant,
@@ -280,6 +293,7 @@ fun ProgrammeScreen(
         onPlanner = onPlanner,
         onOpen = { url -> openLink(context, url) },
         onPlay = onPlay,
+        onShare = { text, subject -> Share.send(context, text, subject) },
     )
 }
 
@@ -328,6 +342,7 @@ fun ProgrammeContent(
     onPick: ((Boolean) -> Unit)? = null,
     onImportant: (Boolean) -> Unit = {},
     onPlanner: () -> Unit = {},
+    onShare: ((text: String, subject: String) -> Unit)? = null,
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -346,15 +361,31 @@ fun ProgrammeContent(
         verticalArrangement = Arrangement.spacedBy(Spacing.M),
     ) {
         val back = stringResource(R.string.channel_back)
-        Box(
-            Modifier
-                .size(48.dp)
-                .clickable(role = Role.Button, onClick = onBack)
-                .semantics { contentDescription = back }
-                .testTag(ProgrammeTags.BACK),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text("◂", style = MaterialTheme.typography.titleLarge, color = StationColors.Steel)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = back }
+                    .testTag(ProgrammeTags.BACK),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text("◂", style = MaterialTheme.typography.titleLarge, color = StationColors.Steel)
+            }
+            Spacer(Modifier.weight(1f))
+            // A website link: it opens the app where it is installed, the website everywhere else.
+            if (basics != null && onShare != null) {
+                val shareLabel = stringResource(R.string.programme_share_label, basics.title)
+                val text = shareText(basics, names, lang, now)
+                StationButton(
+                    stringResource(R.string.programme_share),
+                    onClick = { onShare(text, basics.title) },
+                    Modifier
+                        .semantics { contentDescription = shareLabel }
+                        .testTag(ProgrammeTags.SHARE),
+                    kind = ButtonKind.Ghost,
+                )
+            }
         }
 
         if (basics != null) {

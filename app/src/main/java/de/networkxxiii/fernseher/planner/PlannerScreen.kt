@@ -1,9 +1,8 @@
 package de.networkxxiii.fernseher.planner
 
+import de.networkxxiii.fernseher.shell.Share
 import android.app.Application
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -643,13 +642,4 @@ private fun ClearButton(count: Int, onClear: () -> Unit) {
 }
 
 /** The system's share sheet for the planner link. */
-private fun share(context: Context, url: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
-    val chooser = Intent.createChooser(send, null)
-    if (context !is android.app.Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(chooser)
-    } catch (_: ActivityNotFoundException) {
-        // Nothing to share with.
-    }
-}
+private fun share(context: Context, url: String) = Share.send(context, url)

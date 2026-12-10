@@ -33,6 +33,12 @@ import de.networkxxiii.fernseher.guide.GuideTags
 import de.networkxxiii.fernseher.guide.programmeTag
 import de.networkxxiii.fernseher.shell.Tab
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assert
+import org.junit.Assert.assertTrue
+import org.robolectric.Shadows.shadowOf
+import androidx.test.core.app.ApplicationProvider
+import android.content.Intent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +65,13 @@ class ProgrammeJourneyTest {
         compose.onNodeWithTag(programmeTag(1)).performClick()
         compose.onNodeWithTag(ProgrammeTags.TITLE).assertTextContains("Mittagsmagazin")
         compose.onNodeWithTag(Tab.Guide.navTag).assertIsDisplayed()
+        // Share hands the line and link to the system's share sheet.
+        compose.onNodeWithTag(ProgrammeTags.SHARE).performClick()
+        val chooser = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertTrue(send.getStringExtra(Intent.EXTRA_TEXT)!!.endsWith("https://televisor.networkxxiii.de/event/1"))
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(ProgrammeTags.RETRY)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Ohne Verbindung", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(ProgrammeTags.BACK).performClick()
@@ -101,17 +114,33 @@ class ProgrammeContentTest {
 
     private var played: Long? = null
     private var opened: Long? = null
+    private var shared: Pair<String, String>? = null
 
-    private fun show(details: Details) = compose.setContent {
+    private fun show(details: Details, share: Boolean = false) = compose.setContent {
         FernseherTheme {
             Box(Modifier.fillMaxSize().background(StationColors.Background)) {
                 ProgrammeContent(
                     cached = null, details = details, names = names, genres = genres, now = TestDataRule.NOW,
                     playState = emptyMap(), onBack = {}, onRetry = {}, onProgramme = { opened = it },
                     onChannel = { _, _ -> }, onOpen = {}, onPlay = { played = it },
+                    onShare = if (share) { text, subject -> shared = text to subject } else null,
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun theProgrammeIsSharedAsALineAndItsWebsiteLink() {
+        show(Details.Loaded(detail), share = true)
+        compose.onNodeWithTag(ProgrammeTags.SHARE)
+            .assert(hasContentDescription("Ein Fernsehfilm teilen"))
+            .performClick()
+        val (text, subject) = shared!!
+        assertEquals("Ein Fernsehfilm", subject)
+        val (line, link) = text.lines()
+        assertTrue(line, line.startsWith("Ein Fernsehfilm · ") && line.endsWith(" 12:10 · ZDF"))
+        assertEquals("https://televisor.networkxxiii.de/event/3", link)
     }
 
     @Test
