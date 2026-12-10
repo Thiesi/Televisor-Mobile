@@ -22,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -78,6 +79,20 @@ class TabletTest {
         compose.onNodeWithTag(Tab.Search.navTag).performClick()
         compose.waitForIdle()
         assertTrue(paneCount() == 0)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w1280dp-h800dp")
+    fun aNarrowerWindowShowsThePanesProgrammeAsItsOwnPage() {
+        compose.onNodeWithTag(NowTags.row("das-erste")).performClick()
+        RuntimeEnvironment.setQualifiers("w800dp-h1280dp")
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        assertTrue(paneCount() == 0)
+        compose.onNodeWithTag(ProgrammeTags.TITLE).assertTextContains("Mittagsmagazin")
+        // Back returns to the list it was opened from.
+        compose.onNodeWithTag(ProgrammeTags.BACK).performClick()
+        compose.onNodeWithTag(NowTags.LIST).assertIsDisplayed()
     }
 
     @Test

@@ -41,6 +41,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
@@ -189,8 +190,17 @@ fun GuideGrid(
     val dayMinutes = Duration.between(dayStart, BroadcastDay.end(day)).toMinutes()
     val scope = rememberCoroutineScope()
     val label = stringResource(R.string.guide_grid_label)
-    // The sheet of a row's short programmes, as they were when it was opened.
-    var sheet by remember(day) { mutableStateOf<Pair<LineupEntry, List<Programme>>?>(null) }
+    // The sheet of a row's short programmes, as they were when it was opened: the channel's key and
+    // the programmes' ids, so it stays open when the screen turns.
+    var sheetIds by rememberSaveable(day) { mutableStateOf<List<String>?>(null) }
+    val sheet = sheetIds?.let { ids ->
+        val row = channels.firstOrNull { it.channel.key == ids.first() } ?: return@let null
+        val wanted = ids.drop(1).map(String::toLong).toSet()
+        row.channel to row.programmes.filter { it.id in wanted }
+    }?.takeIf { it.second.isNotEmpty() }
+    fun openSheet(channel: LineupEntry, list: List<Programme>) {
+        sheetIds = listOf(channel.key) + list.map { it.id.toString() }
+    }
 
     fun x(t: Instant) = Duration.between(dayStart, t).seconds / 60f * minutePx
 
@@ -248,7 +258,7 @@ fun GuideGrid(
                                     GridCell(
                                         p, genres[p.genre], now, s, scroll,
                                         Modifier.layoutId(s).clickable {
-                                            if (p.isShort()) sheet = row.channel to shorts.ifEmpty { listOf(p) } else onProgramme(p.id)
+                                            if (p.isShort()) openSheet(row.channel, shorts.ifEmpty { listOf(p) }) else onProgramme(p.id)
                                         },
                                     )
                                 }
@@ -257,7 +267,7 @@ fun GuideGrid(
                         ChannelLabel(row.channel, Modifier.width(ChannelColumn).fillMaxHeight()) { onChannel(row.channel.slug) }
                         if (shorts.isNotEmpty()) {
                             Box(Modifier.width(ChannelColumn).fillMaxHeight(), contentAlignment = Alignment.BottomEnd) {
-                                ShortToggle(shorts.size, row.channel) { sheet = row.channel to shorts }
+                                ShortToggle(shorts.size, row.channel) { openSheet(row.channel, shorts) }
                             }
                         }
                     }
@@ -265,8 +275,8 @@ fun GuideGrid(
             }
         }
         sheet?.let { (channel, list) ->
-            ShortSheet(channel, list, genres, now, onDismiss = { sheet = null }) {
-                sheet = null
+            ShortSheet(channel, list, genres, now, onDismiss = { sheetIds = null }) {
+                sheetIds = null
                 onProgramme(it)
             }
         }

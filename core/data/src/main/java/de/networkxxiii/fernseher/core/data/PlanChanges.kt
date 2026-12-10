@@ -17,7 +17,8 @@ import kotlinx.serialization.json.put
 /**
  * A pick whose planned airing changed under it after new programme data: moved to another time or
  * airing ([Kind.Moved], [to] and [channels] say where), now only planned in the Mediathek, or no
- * longer plannable at all. [from] is the start the person last knew.
+ * longer plannable at all. [from] is the start the person last knew, [was] the airing it belonged to
+ * (null in changes stored before it was kept).
  */
 data class PlanChange(
     val event: Long,
@@ -26,6 +27,7 @@ data class PlanChange(
     val from: Instant,
     val to: Instant? = null,
     val channels: List<String> = emptyList(),
+    val was: Long? = null,
 ) {
     enum class Kind { Moved, Mediathek, Unplanned }
 
@@ -36,6 +38,7 @@ data class PlanChange(
         put("from", from.epochSecond)
         if (to != null) put("to", to.epochSecond)
         put("channels", JsonArray(channels.map(::JsonPrimitive)))
+        if (was != null) put("was", was)
     }
 
     companion object {
@@ -46,6 +49,7 @@ data class PlanChange(
             Instant.ofEpochSecond(o.getValue("from").jsonPrimitive.long),
             o["to"]?.jsonPrimitive?.longOrNull?.let(Instant::ofEpochSecond),
             o["channels"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
+            o["was"]?.jsonPrimitive?.longOrNull,
         )
 
         fun listToJson(list: List<PlanChange>): String = JsonArray(list.map { it.toJson() }).toString()
@@ -61,13 +65,17 @@ object PlanChanges {
     /** How long a change stays after the time it is about: then it no longer matters. */
     private val KEEP: Duration = Duration.ofHours(12)
 
+    /** The part of a plan's key that is not the picks: mode and left-out channels. */
+    private fun setup(key: String) = key.substringAfter('|')
+
     /**
-     * What changed for the picks between [old] and [new], two plans of the same picks made against
-     * different programme data. Only a planned TV airing still ahead counts: a Mediathek option or an
+     * What changed for the picks between [old] and [new], two plans made with the same mode and
+     * channels against different programme data (picks added or removed meanwhile don't matter: only
+     * picks in both count). Only a planned TV airing still ahead counts: a Mediathek option or an
      * airing that has begun changes with time, not because the programme moved.
      */
     fun between(old: SavedPlan, new: SavedPlan, now: Instant): List<PlanChange> {
-        if (old.key != new.key || old.epg == new.epg) return emptyList()
+        if (setup(old.key) != setup(new.key) || old.epg == new.epg) return emptyList()
         val after = new.result.assignments.associateBy { it.event }
         return old.result.assignments.mapNotNull { a ->
             val was = a.option?.takeIf { it.kind == "live" } ?: return@mapNotNull null
@@ -75,28 +83,37 @@ object PlanChanges {
             val b = after[a.event] ?: return@mapNotNull null
             val next = b.option
             when {
-                next == null || b.reason == "unplanned" -> PlanChange(a.event, b.title, PlanChange.Kind.Unplanned, start)
-                next.kind == "mediathek" -> PlanChange(a.event, b.title, PlanChange.Kind.Mediathek, start)
+                next == null || b.reason == "unplanned" -> PlanChange(a.event, b.title, PlanChange.Kind.Unplanned, start, was = was.event)
+                next.kind == "mediathek" -> PlanChange(a.event, b.title, PlanChange.Kind.Mediathek, start, was = was.event)
                 next.start != was.start || next.event != was.event ->
-                    PlanChange(a.event, b.title, PlanChange.Kind.Moved, start, next.start, next.channels)
+                    PlanChange(a.event, b.title, PlanChange.Kind.Moved, start, next.start, next.channels, was.event)
                 else -> null
             }
         }
     }
 
+    /** Whether [plan] has [c]'s pick back on the airing (and start) the person knew. */
+    private fun restored(c: PlanChange, plan: SavedPlan?): Boolean {
+        val option = plan?.result?.assignments?.firstOrNull { it.event == c.event }?.option ?: return false
+        if (option.kind != "live" || option.start != c.from) return false
+        // Stored before the airing was kept: the same start is all there is to go by.
+        return c.was == null || option.event == c.was
+    }
+
     /**
-     * [known] with [found] added: a pick changed again keeps the start the person knew first; a
-     * change that turns out to undo the first is dropped. Changes of picks no longer [picked], and
-     * those whose time is long past, go.
+     * [known] with [found] added: a pick changed again keeps the airing the person knew first; a
+     * change undone by the latest [plan] (the pick back on that airing) is dropped. Changes of picks
+     * no longer [picked], and those whose time is long past, go.
      */
-    fun merge(known: List<PlanChange>, found: List<PlanChange>, picked: Set<Long>, now: Instant): List<PlanChange> {
+    fun merge(known: List<PlanChange>, found: List<PlanChange>, plan: SavedPlan?, picked: Set<Long>, now: Instant): List<PlanChange> {
         val byEvent = known.associateBy { it.event }.toMutableMap()
         for (c in found) {
             val first = byEvent[c.event]
-            val merged = if (first == null) c else c.copy(from = first.from)
-            if (merged.kind == PlanChange.Kind.Moved && merged.to == merged.from) byEvent.remove(c.event) else byEvent[c.event] = merged
+            byEvent[c.event] = if (first == null) c else c.copy(from = first.from, was = first.was)
         }
-        return byEvent.values.filter { it.event in picked && current(it, now) }.sortedBy { it.to ?: it.from }
+        return byEvent.values
+            .filter { it.event in picked && current(it, now) && !restored(it, plan) }
+            .sortedBy { it.to ?: it.from }
     }
 
     /** Whether [c] still matters at [now]. */

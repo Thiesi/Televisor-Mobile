@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,15 +109,21 @@ object PlanChangeNotifications {
 
     /**
      * Tells of [changes] if any is new since the last time (the reminder worker calls this after each
-     * plan, so only with reminders on); the notification lists them all and opens the planner.
+     * plan, so only with reminders on); the notification lists them all and opens the planner. With
+     * none left, one shown before goes. The TV has no planner: it tells nothing.
      */
     fun showNew(context: Context, changes: List<PlanChange>, names: Map<String, String>, now: Instant) {
+        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return
+        if (changes.isEmpty()) cancel(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val told = prefs.getStringSet(TOLD, emptySet()).orEmpty()
         val keys = changes.map(::key).toSet()
         if (keys != told) prefs.edit { putStringSet(TOLD, keys) }
         if ((keys - told).isNotEmpty()) show(context, changes, names, now)
     }
+
+    /** The person has seen the changes in the planner: the notification goes too. */
+    fun cancel(context: Context) = NotificationManagerCompat.from(context).cancel(ID)
 
     private fun show(context: Context, changes: List<PlanChange>, names: Map<String, String>, now: Instant) {
         if (changes.isEmpty() || !ReminderNotifications.allowed(context)) return

@@ -194,6 +194,7 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
     val changes: StateFlow<List<PlanChange>> = planner.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun changesSeen() {
+        PlanChangeNotifications.cancel(getApplication())
         viewModelScope.launch { planner.dismissChanges() }
     }
 

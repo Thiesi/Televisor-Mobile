@@ -1,6 +1,11 @@
 package de.networkxxiii.fernseher.shell
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.toRoute
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.ViewModelStore
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -98,8 +103,10 @@ fun FernseherApp(
     // to it, and the tab keeps that stack when the user switches away and back.
     val entry by navController.currentBackStackEntryAsState()
     var current by rememberSaveable { mutableStateOf(Tab.Now) }
-    // The programme shown in the pane beside the screen (wide windows only).
+    // The programme shown in the pane beside the screen (wide windows only), and the airings opened
+    // from it on top, so a window that narrows can show the same pages full size.
     var pane by rememberSaveable { mutableStateOf<Long?>(null) }
+    var paneStack by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
     Tab.entries.firstOrNull { tab -> entry?.destination?.hasRoute(tab.route::class) == true }?.let { current = it }
     val select: (Tab) -> Unit = { tab ->
         pane = null
@@ -142,9 +149,10 @@ fun FernseherApp(
         val wide = maxWidth >= PaneFrom
         // Narrowed (rotated, a window resized) with a programme in the pane: it becomes the page.
         LaunchedEffect(wide) {
-            if (!wide) pane?.let {
+            if (!wide) pane?.let { root ->
+                val pages = paneStack.takeIf { it.firstOrNull() == root } ?: listOf(root)
                 pane = null
-                navController.navigate(ProgrammeRoute(it))
+                pages.forEach { navController.navigate(ProgrammeRoute(it)) }
             }
         }
         val openProgramme: (Long) -> Unit = { id -> if (wide) pane = id else navController.navigate(ProgrammeRoute(id)) }
@@ -170,6 +178,7 @@ fun FernseherApp(
                         CompositionLocalProvider(LocalPickActions provides pickActions) {
                             ProgrammePane(
                                 id, now,
+                                onStack = { paneStack = it },
                                 onClose = { pane = null },
                                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                                 onPlanner = { select(Tab.Planner) },
@@ -202,31 +211,58 @@ fun FernseherApp(
 private fun ProgrammePane(
     id: Long,
     now: Instant,
+    onStack: (List<Long>) -> Unit,
     onClose: () -> Unit,
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit,
     modifier: Modifier,
 ) {
     key(id) {
-        val paneNav = rememberNavController()
-        // Before the pane's own navigation: that one takes Back while it has pages to go back to.
-        BackHandler(onBack = onClose)
-        Box(
-            modifier
-                .drawBehind { drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
-                .padding(start = 1.dp)
-                .testTag(ShellTags.PANE),
-        ) {
-            NavHost(paneNav, startDestination = ProgrammeRoute(id), modifier = Modifier.fillMaxSize()) {
-                composable<ProgrammeRoute> {
-                    ProgrammeScreen(
-                        now,
-                        onBack = { if (!paneNav.popBackStack()) onClose() },
-                        onProgramme = { paneNav.navigate(ProgrammeRoute(it)) },
-                        onChannel = onChannel,
-                        onPlanner = onPlanner,
-                    )
-                }
+        // The pane's pages keep their view models only while it is open (its own navigation would
+        // otherwise leave them in the activity's store when it closes).
+        val store = remember { ViewModelStore() }
+        DisposableEffect(store) { onDispose { store.clear() } }
+        val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+            PaneNavigation(id, now, onStack, onClose, onChannel, onPlanner, modifier)
+        }
+    }
+}
+
+@Composable
+private fun PaneNavigation(
+    id: Long,
+    now: Instant,
+    onStack: (List<Long>) -> Unit,
+    onClose: () -> Unit,
+    onChannel: (String, java.time.LocalDate) -> Unit,
+    onPlanner: () -> Unit,
+    modifier: Modifier,
+) {
+    val paneNav = rememberNavController()
+    // The page on top, after the pane's first: what a narrower window opens (with the first under it).
+    val top by paneNav.currentBackStackEntryAsState()
+    LaunchedEffect(top) {
+        val shown = top?.takeIf { it.destination.hasRoute(ProgrammeRoute::class) }?.toRoute<ProgrammeRoute>()?.id
+        onStack(listOfNotNull(id, shown).distinct())
+    }
+    // Before the pane's own navigation: that one takes Back while it has pages to go back to.
+    BackHandler(onBack = onClose)
+    Box(
+        modifier
+            .drawBehind { drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+            .padding(start = 1.dp)
+            .testTag(ShellTags.PANE),
+    ) {
+        NavHost(paneNav, startDestination = ProgrammeRoute(id), modifier = Modifier.fillMaxSize()) {
+            composable<ProgrammeRoute> {
+                ProgrammeScreen(
+                    now,
+                    onBack = { if (!paneNav.popBackStack()) onClose() },
+                    onProgramme = { paneNav.navigate(ProgrammeRoute(it)) },
+                    onChannel = onChannel,
+                    onPlanner = onPlanner,
+                )
             }
         }
     }

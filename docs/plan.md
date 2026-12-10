@@ -178,6 +178,19 @@ The owner asked for the whole "later" list to be scheduled and built, beginning 
 | 8.5 | **Account pages**, as the website has them: needs API endpoints from the website's session first. | Server live, tests, owner's check. |
 | 8.6 | **Casting**, if the player hand-off doesn't cover it: Google's Cast SDK talks to Google services, against the "nothing that phones home" rule, so this waits for the owner's decision (Cast SDK, an own DLNA path, or drop it). | Owner decides |
 
+*Review of 8.1–8.4 (2026-12-10, a fresh review agent given the code):* ten findings. Fixed:
+- 8.2 kept the airing a change came from: a move to a parallel airing at the same time was found and then dropped as "moved back"; now a change goes only when the pick is back on that same airing.
+- A "no longer plannable" or "only in the Mediathek" notice now also clears when later programme data brings the airing back.
+- The changes are written before the plan they were found against, without interruption, so a cancelled plan request can't lose them.
+- A move is still found when picks were added or removed in the same request (only mode and channels must match).
+- The TV no longer posts the notification (it has no planner).
+- The notification goes when the changes are seen or gone.
+- On a tablet, a window that narrows opens the programme shown in the pane (the pane's first page under it), not only the pane's first page.
+- The pane's view models are cleared when it closes.
+- The short-programme sheet stays open when the screen turns.
+
+Not changed: the server re-plans all picks, so with new programme data a pick may move because another pick's airing has begun. The notice then still tells a true change of the plan, so it stays.
+
 ### M7: Public release
 
 | Slice | Content | Done when |

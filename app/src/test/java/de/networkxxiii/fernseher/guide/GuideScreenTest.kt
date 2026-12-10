@@ -90,6 +90,16 @@ class GuideScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "de-w411dp-h891dp")
+    fun theShortProgrammesStayOpenWhenTheScreenTurns() {
+        scrollGridBy(minutes = 75)
+        tag(GuideTags.shorts("zdf")).performClick()
+        compose.activityRule.scenario.recreate()
+        tag(GuideTags.SHORT_SHEET).assertIsDisplayed()
+        compose.onNode(hasTestTag(programmeTag(12)) and hasAnyAncestor(hasTestTag(GuideTags.SHORT_SHEET))).assertTextContains("Kurz")
+    }
+
+    @Test
     @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
     fun aNarrowCellOpensTheShortProgrammes() {
         scrollGridBy(minutes = 75)

@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -205,11 +206,13 @@ class Planner(
 
     private suspend fun ask(r: ApiPlanRequest, epg: Long?, keep: Boolean = true): SavedPlan {
         val plan = SavedPlan(keyOf(r), api.plan(r), clock.instant().epochSecond, epg)
-        if (keep) withContext(Dispatchers.IO) {
+        // Not cut off half-way: the changes found are written before the plan they were found
+        // against, so a plan once stored has always had its changes noted.
+        if (keep) withContext(NonCancellable + Dispatchers.IO) {
             val old = store.load()
-            store.save(plan)
             // New programme data may have moved or dropped a planned airing: noted until dismissed.
-            if (old != null) note(PlanChanges.between(old, plan, clock.instant()))
+            note(old?.let { PlanChanges.between(it, plan, clock.instant()) }.orEmpty(), plan)
+            store.save(plan)
         }
         return plan
     }
@@ -220,10 +223,12 @@ class Planner(
     private suspend fun known(): List<PlanChange> =
         changeState.value ?: withContext(Dispatchers.IO) { store.loadChanges() }.also { changeState.compareAndSet(null, it) }
 
-    private suspend fun note(found: List<PlanChange>) {
-        if (found.isEmpty()) return
+    private suspend fun note(found: List<PlanChange>, plan: SavedPlan) {
         changeLock.withLock {
-            val merged = PlanChanges.merge(known(), found, picks.value.map { it.event }.toSet(), clock.instant())
+            val known = known()
+            if (found.isEmpty() && known.isEmpty()) return@withLock
+            val merged = PlanChanges.merge(known, found, plan, picks.value.map { it.event }.toSet(), clock.instant())
+            if (merged == known) return@withLock
             withContext(Dispatchers.IO) { store.saveChanges(merged) }
             changeState.value = merged
         }

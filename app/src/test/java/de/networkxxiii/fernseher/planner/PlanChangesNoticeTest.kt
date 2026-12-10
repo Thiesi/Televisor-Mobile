@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.pm.PackageManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,5 +95,18 @@ class PlanChangesNoticeTest {
         PlanChangeNotifications.showNew(app, listOf(moved, gone), names, now)
         val both = notifications.allNotifications.single()
         assertEquals(2, both.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.size)
+        // None left (seen, or the airings are back): the notification goes.
+        PlanChangeNotifications.showNew(app, emptyList(), names, now)
+        assertEquals(0, notifications.allNotifications.size)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun aTvTellsNothing() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        PlanChangeNotifications.showNew(app, listOf(moved), names, now)
+        assertEquals(0, shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.size)
     }
 }
