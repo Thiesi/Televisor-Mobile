@@ -1,6 +1,16 @@
 package de.networkxxiii.fernseher.shell
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.remember
 import de.networkxxiii.fernseher.planner.PlannerScreen
 import de.networkxxiii.fernseher.planner.SharedPlanScreen
@@ -54,6 +64,16 @@ import java.time.Instant
 /** From this width on the tabs move into a rail on the start side. */
 private val RailFrom = 600.dp
 
+/** From this width on a programme opens in a pane beside the list or grid it was chosen from. */
+private val PaneFrom = 840.dp
+
+/** Pages of one column (lists, the programme page, settings) stay this wide at most, centred. */
+private val ReadingWidth = 720.dp
+
+object ShellTags {
+    const val PANE = "programme_pane"
+}
+
 /** The app's frame: the tab navigation and the screen of the current tab. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -78,8 +98,11 @@ fun FernseherApp(
     // to it, and the tab keeps that stack when the user switches away and back.
     val entry by navController.currentBackStackEntryAsState()
     var current by rememberSaveable { mutableStateOf(Tab.Now) }
+    // The programme shown in the pane beside the screen (wide windows only).
+    var pane by rememberSaveable { mutableStateOf<Long?>(null) }
     Tab.entries.firstOrNull { tab -> entry?.destination?.hasRoute(tab.route::class) == true }?.let { current = it }
     val select: (Tab) -> Unit = { tab ->
+        pane = null
         navController.navigate(tab.route) {
             // Android's tab pattern: each tab keeps its own stack; Back from another tab returns to Now,
             // Back on Now leaves the app.
@@ -109,9 +132,6 @@ fun FernseherApp(
     }
     val picked by data.picked.collectAsStateWithLifecycle()
     val pickActions = remember(picked) { PickActions(picked, data::pick) }
-    val screens: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalPickActions provides pickActions) { Screens(navController, status, now, data::refresh, select) }
-    }
 
     BoxWithConstraints(
         Modifier
@@ -119,16 +139,45 @@ fun FernseherApp(
             .background(StationColors.Background)
             .semantics { testTagsAsResourceId = true },
     ) {
+        val wide = maxWidth >= PaneFrom
+        // Narrowed (rotated, a window resized) with a programme in the pane: it becomes the page.
+        LaunchedEffect(wide) {
+            if (!wide) pane?.let {
+                pane = null
+                navController.navigate(ProgrammeRoute(it))
+            }
+        }
+        val openProgramme: (Long) -> Unit = { id -> if (wide) pane = id else navController.navigate(ProgrammeRoute(id)) }
+        val screens: @Composable () -> Unit = {
+            CompositionLocalProvider(LocalPickActions provides pickActions) {
+                Screens(navController, status, now, data::refresh, select, openProgramme)
+            }
+        }
         if (maxWidth >= RailFrom) {
+            val paneWidth = (maxWidth * 0.42f).coerceIn(360.dp, 480.dp)
             Row(Modifier.fillMaxSize()) {
                 StationNavigationRail(current, select)
-                Box(
+                Row(
                     Modifier
                         .weight(1f)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
                         ),
-                ) { screens() }
+                ) {
+                    // The screen keeps its place in the composition whether the pane is open or not.
+                    Box(Modifier.weight(1f)) { screens() }
+                    pane?.let { id ->
+                        CompositionLocalProvider(LocalPickActions provides pickActions) {
+                            ProgrammePane(
+                                id, now,
+                                onClose = { pane = null },
+                                onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
+                                onPlanner = { select(Tab.Planner) },
+                                modifier = Modifier.width(paneWidth).fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -145,55 +194,116 @@ fun FernseherApp(
     }
 }
 
+/**
+ * A programme in the pane: a small navigation of its own, so its page works as the full one and other
+ * airings opened from it stack there. Back steps back in the pane, then closes it.
+ */
 @Composable
-private fun Screens(navController: NavHostController, status: DataStatus?, now: Instant, onRefresh: () -> Unit, onTab: (Tab) -> Unit) {
+private fun ProgrammePane(
+    id: Long,
+    now: Instant,
+    onClose: () -> Unit,
+    onChannel: (String, java.time.LocalDate) -> Unit,
+    onPlanner: () -> Unit,
+    modifier: Modifier,
+) {
+    key(id) {
+        val paneNav = rememberNavController()
+        // Before the pane's own navigation: that one takes Back while it has pages to go back to.
+        BackHandler(onBack = onClose)
+        Box(
+            modifier
+                .drawBehind { drawLine(StationColors.Line, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }
+                .padding(start = 1.dp)
+                .testTag(ShellTags.PANE),
+        ) {
+            NavHost(paneNav, startDestination = ProgrammeRoute(id), modifier = Modifier.fillMaxSize()) {
+                composable<ProgrammeRoute> {
+                    ProgrammeScreen(
+                        now,
+                        onBack = { if (!paneNav.popBackStack()) onClose() },
+                        onProgramme = { paneNav.navigate(ProgrammeRoute(it)) },
+                        onChannel = onChannel,
+                        onPlanner = onPlanner,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A page of one column: at most [ReadingWidth] wide, centred in a wide window. */
+@Composable
+private fun Readable(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = ReadingWidth).fillMaxSize()) { content() }
+    }
+}
+
+@Composable
+private fun Screens(
+    navController: NavHostController,
+    status: DataStatus?,
+    now: Instant,
+    onRefresh: () -> Unit,
+    onTab: (Tab) -> Unit,
+    openProgramme: (Long) -> Unit,
+) {
     val toSettings = { onTab(Tab.Settings) }
     NavHost(navController, startDestination = NowRoute, modifier = Modifier.fillMaxSize()) {
-        composable<NowRoute> { NowScreen(status, now, onRefresh, onProgramme = { navController.navigate(ProgrammeRoute(it)) }) }
+        composable<NowRoute> { Readable { NowScreen(status, now, onRefresh, onProgramme = openProgramme) } }
         composable<GuideRoute> {
             GuideScreen(
                 status, now, onRefresh,
                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
-                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                onProgramme = openProgramme,
                 onSettings = toSettings,
             )
         }
         composable<ChannelRoute> {
-            ChannelScreen(
-                status, now,
-                onBack = { navController.popBackStack() },
-                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
-                onSettings = toSettings,
-            )
+            Readable {
+                ChannelScreen(
+                    status, now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = openProgramme,
+                    onSettings = toSettings,
+                )
+            }
         }
         composable<ProgrammeRoute> {
-            ProgrammeScreen(
-                now,
-                onBack = { navController.popBackStack() },
-                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
-                onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
-                onPlanner = { onTab(Tab.Planner) },
-            )
+            Readable {
+                ProgrammeScreen(
+                    now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = { navController.navigate(ProgrammeRoute(it)) },
+                    onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
+                    onPlanner = { onTab(Tab.Planner) },
+                )
+            }
         }
-        composable<SearchRoute> { SearchScreen(status, now, onProgramme = { navController.navigate(ProgrammeRoute(it)) }, onSettings = toSettings) }
+        composable<SearchRoute> { Readable { SearchScreen(status, now, onProgramme = openProgramme, onSettings = toSettings) } }
         composable<PlannerRoute> {
-            PlannerScreen(
-                now,
-                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
-                onGuide = { onTab(Tab.Guide) },
-            )
+            Readable {
+                PlannerScreen(
+                    now,
+                    onProgramme = openProgramme,
+                    onGuide = { onTab(Tab.Guide) },
+                )
+            }
         }
         composable<SharedPlanRoute> {
-            SharedPlanScreen(
-                now,
-                onProgramme = { navController.navigate(ProgrammeRoute(it)) },
-                onGuide = { onTab(Tab.Guide) },
-                onOwn = {
-                    navController.popBackStack()
-                    onTab(Tab.Planner)
-                },
-            )
+            Readable {
+                SharedPlanScreen(
+                    now,
+                    onProgramme = openProgramme,
+                    onGuide = { onTab(Tab.Guide) },
+                    onOwn = {
+                        navController.popBackStack()
+                        onTab(Tab.Planner)
+                    },
+                )
+            }
         }
-        composable<SettingsRoute> { SettingsScreen(status, now, onSync = onRefresh) }
+        composable<SettingsRoute> { Readable { SettingsScreen(status, now, onSync = onRefresh) } }
     }
 }
