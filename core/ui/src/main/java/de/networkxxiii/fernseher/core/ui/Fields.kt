@@ -41,6 +41,8 @@ fun StationTextField(
     placeholder: String,
     label: String,
     modifier: Modifier = Modifier,
+    mono: Boolean = false,
+    imeAction: ImeAction = ImeAction.Search,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -53,10 +55,11 @@ fun StationTextField(
             .fillMaxWidth()
             .semantics { contentDescription = label },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = StationColors.Text),
+        textStyle = (if (mono) TimeText.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize) else MaterialTheme.typography.bodyLarge)
+            .copy(color = StationColors.Text),
         cursorBrush = SolidColor(StationColors.Steel),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }, onDone = { focus.clearFocus() }),
         interactionSource = interaction,
         decorationBox = { inner ->
             Row(

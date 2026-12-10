@@ -68,6 +68,8 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.work.runtime)
     implementation(libs.browser)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui.compose)
     implementation(libs.compose.tooling.preview)
     debugImplementation(libs.compose.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

@@ -6,6 +6,7 @@ import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,13 +38,15 @@ object AccountTags {
     const val SIGN_IN = "account_sign_in"
     const val SIGN_OUT = "account_sign_out"
     const val SIGNED_IN = "account_signed_in"
+    const val DOWNLOADS = "account_downloads"
+    const val CLIPS = "account_clips"
     const val WORKING = "account_working"
     const val PROBLEM = "account_problem"
 }
 
 /** The NETWORK XXIII account in the settings: optional; signing in adds the sync with the website. */
 @Composable
-fun AccountSection(modifier: Modifier = Modifier) {
+fun AccountSection(modifier: Modifier = Modifier, onDownloads: (() -> Unit)? = null, onClips: (() -> Unit)? = null) {
     val context = LocalContext.current
     val data = remember { FernseherData.get(context) }
     val state by data.account.state.collectAsStateWithLifecycle()
@@ -53,6 +56,8 @@ fun AccountSection(modifier: Modifier = Modifier) {
         state, working, problem, modifier,
         onSignIn = { signIn(context, data) },
         onSignOut = data::signOut,
+        onDownloads = onDownloads,
+        onClips = onClips,
     )
 }
 
@@ -83,6 +88,8 @@ fun AccountContent(
     modifier: Modifier = Modifier,
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onDownloads: (() -> Unit)? = null,
+    onClips: (() -> Unit)? = null,
 ) {
     Column(modifier.testTag(AccountTags.SECTION), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
@@ -104,6 +111,13 @@ fun AccountContent(
                     modifier = Modifier.testTag(AccountTags.SIGNED_IN),
                 )
                 Text(stringResource(R.string.account_signed_in_note), style = MaterialTheme.typography.bodyMedium)
+                // The person's films in Televisor and the clips cut from them (M8.5).
+                if (onDownloads != null && onClips != null) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                        StationButton(stringResource(R.string.library_downloads) + " ▸", onDownloads, Modifier.testTag(AccountTags.DOWNLOADS), kind = ButtonKind.Secondary)
+                        StationButton(stringResource(R.string.library_clips) + " ▸", onClips, Modifier.testTag(AccountTags.CLIPS), kind = ButtonKind.Secondary)
+                    }
+                }
                 StationButton(stringResource(R.string.account_sign_out), onSignOut, Modifier.testTag(AccountTags.SIGN_OUT), kind = ButtonKind.Secondary)
                 Text(stringResource(R.string.account_sign_out_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
             }

@@ -105,7 +105,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun SettingsScreen(status: DataStatus?, now: Instant, onSync: () -> Unit, vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(
+    status: DataStatus?,
+    now: Instant,
+    onSync: () -> Unit,
+    onDownloads: (() -> Unit)? = null,
+    onClips: (() -> Unit)? = null,
+    vm: SettingsViewModel = viewModel(),
+) {
     val rows by vm.rows.collectAsStateWithLifecycle()
     val channels by vm.channels.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
@@ -117,7 +124,7 @@ fun SettingsScreen(status: DataStatus?, now: Instant, onSync: () -> Unit, vm: Se
         rows, channels, genres, hidden, custom, status, now,
         onRows = vm::update, onResetLineup = vm::resetLineup, onHide = vm::hide, onShowAllGenres = vm::showAllGenres, onSync = onSync,
         reminders = { ReminderSection(it) },
-        account = { AccountSection(it) },
+        account = { AccountSection(it, onDownloads, onClips) },
     )
 }
 

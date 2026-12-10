@@ -143,6 +143,60 @@ class FernseherApi(
     suspend fun putPlan(token: String, etag: String, picks: String, mode: String): ApiMePlan =
         fresh(send("PUT", url("me", "plan"), ApiJson.encodeToString(ApiPlanIn.serializer(), ApiPlanIn(picks, mode)), token, etag).decode(ApiMePlan.serializer()))
 
+    // Downloads to Televisor and clips (M8.5): the person's own, with the app token; messages in [lang].
+
+    /** The person's downloads (of the Mediathek entries [media] only, if given), unless unchanged since [etag]. */
+    suspend fun downloads(token: String, lang: String, media: List<Long>? = null, etag: String? = null): Fetched<ApiDownloadList> =
+        authGet(url("me", "downloads") {
+            addQueryParameter("lang", lang)
+            if (media != null) addQueryParameter("media", media.joinToString(","))
+        }, token, etag, ApiDownloadList.serializer())
+
+    /** Downloads a Mediathek entry to Televisor (or joins the download someone already started). */
+    suspend fun startDownload(token: String, lang: String, request: ApiDownloadIn): ApiDownload =
+        fresh(send("POST", url("me", "downloads") { addQueryParameter("lang", lang) }, ApiJson.encodeToString(ApiDownloadIn.serializer(), request), token).decode(ApiDownload.serializer()))
+
+    /** Drops the person's download (the file stays while others have it). */
+    suspend fun deleteDownload(token: String, lang: String, id: Long) {
+        send("DELETE", url("me", "downloads", id.toString()) { addQueryParameter("lang", lang) }, null, token).close()
+    }
+
+    suspend fun retryDownload(token: String, lang: String, id: Long): ApiDownload =
+        fresh(send("POST", url("me", "downloads", id.toString(), "retry") { addQueryParameter("lang", lang) }, "{}", token).decode(ApiDownload.serializer()))
+
+    /** A signed link to the downloaded file: to play it ([save] false) or save it to the device. */
+    suspend fun downloadLink(token: String, lang: String, id: Long, save: Boolean): ApiFileLink =
+        fresh(send("POST", url("me", "downloads", id.toString(), "link") {
+            addQueryParameter("lang", lang)
+            if (save) addQueryParameter("save", "1")
+        }, "{}", token).decode(ApiFileLink.serializer()))
+
+    /** The person's clips, unless unchanged since [etag]. */
+    suspend fun clips(token: String, lang: String, etag: String? = null): Fetched<ApiClipList> =
+        authGet(url("me", "clips") { addQueryParameter("lang", lang) }, token, etag, ApiClipList.serializer())
+
+    /** Cuts a clip from a finished download; mistakes in the parts are 422 [ApiException]s with their codes. */
+    suspend fun makeClip(token: String, lang: String, download: Long, request: ApiClipIn): ApiClip =
+        fresh(send("POST", url("me", "downloads", download.toString(), "clips") { addQueryParameter("lang", lang) }, ApiJson.encodeToString(ApiClipIn.serializer(), request), token).decode(ApiClip.serializer()))
+
+    suspend fun deleteClip(token: String, lang: String, id: Long) {
+        send("DELETE", url("me", "clips", id.toString()) { addQueryParameter("lang", lang) }, null, token).close()
+    }
+
+    suspend fun retryClip(token: String, lang: String, id: Long): ApiClip =
+        fresh(send("POST", url("me", "clips", id.toString(), "retry") { addQueryParameter("lang", lang) }, "{}", token).decode(ApiClip.serializer()))
+
+    /** Sends a video clip to Catbird (accounts with the grant). */
+    suspend fun sendClip(token: String, lang: String, id: Long): ApiClip =
+        fresh(send("POST", url("me", "clips", id.toString(), "send") { addQueryParameter("lang", lang) }, "{}", token).decode(ApiClip.serializer()))
+
+    /** A signed link to one file of a clip. */
+    suspend fun clipLink(token: String, lang: String, id: Long, position: Int, save: Boolean): ApiFileLink =
+        fresh(send("POST", url("me", "clips", id.toString(), "files", position.toString(), "link") {
+            addQueryParameter("lang", lang)
+            if (save) addQueryParameter("save", "1")
+        }, "{}", token).decode(ApiFileLink.serializer()))
+
     /** Signs this device out on the server (revokes [token]); an already revoked token is fine. */
     suspend fun revoke(token: String) {
         send("DELETE", url("auth", "token"), null, token).close()
@@ -185,6 +239,19 @@ class FernseherApi(
     private fun <T> fresh(fetched: Fetched<T>): T = when (fetched) {
         is Fetched.Fresh -> fetched.body
         Fetched.NotModified -> throw ApiException(304, "Not modified without an ETag")
+    }
+
+    /** A GET with the app token that may come back unchanged (304) since [etag]. */
+    private suspend fun <T> authGet(url: HttpUrl, token: String, etag: String?, strategy: DeserializationStrategy<T>): Fetched<T> {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", userAgent)
+            .header("Authorization", "Bearer $token")
+            .apply { if (etag != null) header("If-None-Match", etag) }
+            .build()
+        val response = http.newCall(request).await()
+        return withContext(Dispatchers.IO) { response.use { read(it, strategy) } }
     }
 
     private suspend fun <T> get(url: HttpUrl, etag: String?, strategy: DeserializationStrategy<T>): Fetched<T> {

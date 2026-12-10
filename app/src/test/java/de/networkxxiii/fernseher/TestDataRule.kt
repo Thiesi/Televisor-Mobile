@@ -7,6 +7,7 @@ import de.networkxxiii.fernseher.core.data.CacheDao
 import de.networkxxiii.fernseher.core.data.CacheDatabase
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.SyncRow
+import de.networkxxiii.fernseher.core.data.TokenVault
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -23,6 +24,8 @@ import org.junit.rules.ExternalResource
  */
 class TestDataRule(
     private val seed: suspend CacheDao.() -> Unit = FRESH,
+    /** Signed in with this app token, if given. */
+    private val token: String? = null,
     /** The API's address; by default one that refuses connections. */
     private val apiUrl: () -> HttpUrl = { "http://127.0.0.1:9/api/v1/".toHttpUrl() },
 ) : ExternalResource() {
@@ -41,6 +44,7 @@ class TestDataRule(
                 db,
                 FernseherApi(OkHttpClient(), apiUrl()),
                 Clock.fixed(NOW, ZoneOffset.UTC),
+                vault = TokenVault.Memory().apply { token?.let(::save) },
             ),
         )
     }

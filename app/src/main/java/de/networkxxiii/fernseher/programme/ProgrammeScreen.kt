@@ -1,5 +1,21 @@
 package de.networkxxiii.fernseher.programme
 
+import de.networkxxiii.fernseher.core.api.ApiDownload
+import de.networkxxiii.fernseher.core.api.ApiDownloadList
+import de.networkxxiii.fernseher.core.data.AccountState
+import de.networkxxiii.fernseher.core.data.Shelf
+import de.networkxxiii.fernseher.core.ui.Segment
+import de.networkxxiii.fernseher.core.ui.SegmentedControl
+import de.networkxxiii.fernseher.library.Handouts
+import de.networkxxiii.fernseher.library.LibraryActions
+import de.networkxxiii.fernseher.library.LibraryText
+import de.networkxxiii.fernseher.library.Problem
+import de.networkxxiii.fernseher.library.downloadStatusName
+import de.networkxxiii.fernseher.library.qualityName
+import de.networkxxiii.fernseher.library.text
+import kotlinx.coroutines.flow.flowOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.toggleableState
@@ -27,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,6 +118,12 @@ object ProgrammeTags {
     const val SHARE = "programme_share"
     fun play(media: Long) = "programme_play_$media"
     fun open(media: Long) = "programme_open_$media"
+    fun download(media: Long) = "programme_download_$media"
+    fun quality(media: Long, quality: String) = "programme_quality_${media}_$quality"
+    fun downloading(media: Long) = "programme_downloading_$media"
+    fun downloadPlay(id: Long) = "programme_download_play_$id"
+    fun downloadSave(id: Long) = "programme_download_save_$id"
+    const val SIGN_IN_FOR_DOWNLOADS = "programme_sign_in_for_downloads"
     const val EARLIER = "programme_earlier"
     const val PICK = "programme_pick"
     const val IMPORTANT = "programme_important"
@@ -198,6 +221,14 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
 
     fun important(on: Boolean) = data.planner.setImportant(id, on)
 
+    /** Downloads to Televisor of this programme's Mediathek entries (M8.5), signed in. */
+    val actions = LibraryActions(viewModelScope, data.library)
+
+    val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.account.state.value is AccountState.SignedIn)
+
+    fun downloads(lang: String, media: List<Long>): Flow<Shelf<ApiDownloadList>> = data.library.downloads(lang, media)
+
     private companion object {
         const val AUTOPLAYED = "autoplayed"
     }
@@ -248,6 +279,7 @@ fun ProgrammeScreen(
     onProgramme: (Long) -> Unit,
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit = {},
+    onDownloads: () -> Unit = {},
     vm: ProgrammeViewModel = viewModel(),
 ) {
     val cached by vm.cached.collectAsStateWithLifecycle()
@@ -276,7 +308,32 @@ fun ProgrammeScreen(
         // Not online yet (the reminder only expects it): say so rather than do nothing.
         autoplay.media?.let(onPlay) ?: Toast.makeText(context, R.string.programme_autoplay_missing, Toast.LENGTH_LONG).show()
     }
+    // The person's downloads of these Mediathek entries, while signed in (they look again while one runs).
+    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val mediaIds = (details as? Details.Loaded)?.detail?.media.orEmpty().take(6).map { it.id }
+    val downloadFlow = remember(lang, mediaIds, signedIn) {
+        if (signedIn && mediaIds.isNotEmpty()) vm.downloads(lang, mediaIds) else flowOf(Shelf.SignedOut)
+    }
+    val downloadShelf by downloadFlow.collectAsStateWithLifecycle(Shelf.Loading)
+    val downloadProblem by vm.actions.problem.collectAsStateWithLifecycle()
+    val downloadBusy by vm.actions.busy.collectAsStateWithLifecycle()
+    Handouts(vm.actions.handouts)
+    val have = when (val s = downloadShelf) {
+        is Shelf.Ready -> s.value.downloads
+        is Shelf.Failed -> s.last?.downloads.orEmpty()
+        else -> emptyList()
+    }.groupBy { it.media }
     ProgrammeContent(
+        downloads = MediaDownloads(
+            signedIn = signedIn,
+            have = have,
+            busy = downloadBusy,
+            problem = downloadProblem,
+            onStart = { media, quality -> vm.actions.start(lang, media, quality, vm.id) },
+            onPlay = { vm.actions.play(lang, it) },
+            onSave = { vm.actions.save(lang, it) },
+            onList = onDownloads,
+        ),
         cached = cached,
         details = details,
         names = names,
@@ -343,6 +400,7 @@ fun ProgrammeContent(
     onImportant: (Boolean) -> Unit = {},
     onPlanner: () -> Unit = {},
     onShare: ((text: String, subject: String) -> Unit)? = null,
+    downloads: MediaDownloads? = null,
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -495,7 +553,7 @@ fun ProgrammeContent(
                 }
             }
             is Details.Loaded -> {
-                MediaCard(details.detail.media, playState, onOpen, onPlay)
+                MediaCard(details.detail.media, playState, onOpen, onPlay, downloads)
                 if (details.detail.reviews.isNotEmpty()) {
                     StationCard(Modifier.fillMaxWidth()) {
                         CardHeading(stringResource(R.string.programme_reviews))
@@ -584,7 +642,13 @@ private fun CardHeading(text: String) {
 
 /** The Mediathek entries (at most six, as on the website): play the stream or open the page. */
 @Composable
-private fun MediaCard(media: List<ApiMedia>, playState: Map<Long, Int?>, onOpen: (String) -> Unit, onPlay: (Long) -> Unit) {
+private fun MediaCard(
+    media: List<ApiMedia>,
+    playState: Map<Long, Int?>,
+    onOpen: (String) -> Unit,
+    onPlay: (Long) -> Unit,
+    downloads: MediaDownloads? = null,
+) {
     StationCard(Modifier.fillMaxWidth().testTag(ProgrammeTags.MEDIA)) {
         CardHeading(stringResource(R.string.mediathek))
         if (media.isEmpty()) {
@@ -599,7 +663,7 @@ private fun MediaCard(media: List<ApiMedia>, playState: Map<Long, Int?>, onOpen:
                     style = MonoSmall,
                     color = StationColors.TextMuted,
                 )
-                val title = if (m.title.isNotEmpty() && m.title != m.topic) "${m.topic} – ${m.title}" else m.topic.ifEmpty { m.title }
+                val title = if (m.topic.isNotEmpty() && m.title.isNotEmpty() && m.title != m.topic) "${m.topic} – ${m.title}" else m.topic.ifEmpty { m.title }
                 Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium))
                 if (m.flags.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
@@ -638,8 +702,94 @@ private fun MediaCard(media: List<ApiMedia>, playState: Map<Long, Int?>, onOpen:
                         Notice(stringResource(msg), warning = true)
                     }
                 }
+                if (downloads != null && downloads.signedIn) MediaDownloadRow(m, downloads)
             }
         }
+        if (downloads != null && !downloads.signedIn && media.take(6).any { it.downloads.isNotEmpty() }) {
+            Text(
+                stringResource(R.string.library_sign_in_needed),
+                style = MaterialTheme.typography.bodySmall,
+                color = StationColors.TextMuted,
+                modifier = Modifier.testTag(ProgrammeTags.SIGN_IN_FOR_DOWNLOADS),
+            )
+        }
+    }
+}
+
+/** The person's downloads of the page's Mediathek entries, and what can be done with them (M8.5). */
+class MediaDownloads(
+    val signedIn: Boolean,
+    val have: Map<Long?, List<ApiDownload>>,
+    val busy: Set<Long>,
+    val problem: Problem?,
+    val onStart: (media: Long, quality: String) -> Unit,
+    val onPlay: (ApiDownload) -> Unit,
+    val onSave: (ApiDownload) -> Unit,
+    val onList: () -> Unit,
+)
+
+/** As on the website's programme page: a finished download to play or save, one under way, or the choice of quality. */
+@Composable
+private fun MediaDownloadRow(m: ApiMedia, downloads: MediaDownloads) {
+    val lang = uiLanguage()
+    val have = downloads.have[m.id].orEmpty()
+    have.forEach { d ->
+        if (d.status == ApiDownload.DONE) {
+            // Apart from the stream's "Play" above: this is the copy in Televisor.
+            Text(
+                (stringResource(R.string.library_in_televisor) + " · " + qualityName(d.quality) + " · " + LibraryText.size(d.bytesDone, lang)).uppercaseForUi(),
+                style = MonoSmall,
+                color = StationColors.TextMuted,
+                modifier = Modifier.padding(top = Spacing.Xs),
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                StationButton("▶ " + stringResource(R.string.library_play), { downloads.onPlay(d) }, Modifier.testTag(ProgrammeTags.downloadPlay(d.id)), kind = ButtonKind.Secondary, enabled = d.id !in downloads.busy)
+                StationButton(stringResource(R.string.library_save), { downloads.onSave(d) }, Modifier.testTag(ProgrammeTags.downloadSave(d.id)), kind = ButtonKind.Secondary, enabled = d.id !in downloads.busy)
+            }
+        } else {
+            val text = if (d.active) stringResource(R.string.library_downloading, qualityName(d.quality))
+            else qualityName(d.quality) + ": " + downloadStatusName(d.status)
+            Text(
+                "$text ▸",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (d.active) StationColors.Steel else StationColors.Amber,
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = downloads.onList)
+                    .padding(vertical = Spacing.Xs)
+                    .testTag(ProgrammeTags.downloading(m.id)),
+            )
+        }
+    }
+    if (have.isEmpty() && m.downloads.isNotEmpty()) {
+        var quality by rememberSaveable(m.id) { mutableStateOf(m.downloads.first()) }
+        if (quality !in m.downloads) quality = m.downloads.first()
+        if (m.downloads.size > 1) {
+            SegmentedControl(
+                m.downloads.map { q ->
+                    Segment(
+                        qualityName(q), { quality = q }, selected = q == quality,
+                        description = stringResource(R.string.library_quality) + ": " + qualityName(q),
+                        tag = ProgrammeTags.quality(m.id, q),
+                    )
+                },
+                choice = true,
+            )
+        }
+        val label = stringResource(R.string.library_download_quality, qualityName(quality))
+        StationButton(
+            "↓ " + stringResource(R.string.library_download_to),
+            { downloads.onStart(m.id, quality) },
+            Modifier
+                .semantics { contentDescription = label }
+                .testTag(ProgrammeTags.download(m.id)),
+            kind = ButtonKind.Secondary,
+            enabled = m.id !in downloads.busy,
+        )
+    } else if (have.isEmpty() && m.streams.isNotEmpty()) {
+        Text(stringResource(R.string.library_stream_only), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+    }
+    downloads.problem?.takeIf { it.about == m.id || have.any { d -> d.id == it.about } }?.let {
+        Text(it.no.text(), style = MaterialTheme.typography.bodySmall, color = StationColors.Amber)
     }
 }
 

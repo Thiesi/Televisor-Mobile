@@ -60,6 +60,9 @@ import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
+import de.networkxxiii.fernseher.library.ClipsScreen
+import de.networkxxiii.fernseher.library.DownloadsScreen
+import de.networkxxiii.fernseher.library.EditorScreen
 import de.networkxxiii.fernseher.search.SearchScreen
 import de.networkxxiii.fernseher.settings.SettingsScreen
 import de.networkxxiii.fernseher.programme.ProgrammeScreen
@@ -182,6 +185,7 @@ fun FernseherApp(
                                 onClose = { pane = null },
                                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                                 onPlanner = { select(Tab.Planner) },
+                                onDownloads = { navController.navigate(DownloadsRoute) },
                                 modifier = Modifier.width(paneWidth).fillMaxHeight(),
                             )
                         }
@@ -215,6 +219,7 @@ private fun ProgrammePane(
     onClose: () -> Unit,
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit,
+    onDownloads: () -> Unit,
     modifier: Modifier,
 ) {
     key(id) {
@@ -224,7 +229,7 @@ private fun ProgrammePane(
         DisposableEffect(store) { onDispose { store.clear() } }
         val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-            PaneNavigation(id, now, onStack, onClose, onChannel, onPlanner, modifier)
+            PaneNavigation(id, now, onStack, onClose, onChannel, onPlanner, onDownloads, modifier)
         }
     }
 }
@@ -237,6 +242,7 @@ private fun PaneNavigation(
     onClose: () -> Unit,
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit,
+    onDownloads: () -> Unit,
     modifier: Modifier,
 ) {
     val paneNav = rememberNavController()
@@ -262,6 +268,7 @@ private fun PaneNavigation(
                     onProgramme = { paneNav.navigate(ProgrammeRoute(it)) },
                     onChannel = onChannel,
                     onPlanner = onPlanner,
+                    onDownloads = onDownloads,
                 )
             }
         }
@@ -314,6 +321,7 @@ private fun Screens(
                     onProgramme = { navController.navigate(ProgrammeRoute(it)) },
                     onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                     onPlanner = { onTab(Tab.Planner) },
+                    onDownloads = { navController.navigate(DownloadsRoute) },
                 )
             }
         }
@@ -340,6 +348,44 @@ private fun Screens(
                 )
             }
         }
-        composable<SettingsRoute> { Readable { SettingsScreen(status, now, onSync = onRefresh) } }
+        composable<SettingsRoute> {
+            Readable {
+                SettingsScreen(
+                    status, now, onSync = onRefresh,
+                    onDownloads = { navController.navigate(DownloadsRoute) },
+                    onClips = { navController.navigate(ClipsRoute) },
+                )
+            }
+        }
+        composable<DownloadsRoute> {
+            Readable {
+                DownloadsScreen(
+                    now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = openProgramme,
+                    onCut = { navController.navigate(EditorRoute(it)) },
+                    onClips = { navController.navigate(ClipsRoute) { popUpTo<DownloadsRoute> { inclusive = true } } },
+                )
+            }
+        }
+        composable<ClipsRoute> {
+            Readable {
+                ClipsScreen(
+                    now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = openProgramme,
+                    onDownloads = { navController.navigate(DownloadsRoute) { popUpTo<ClipsRoute> { inclusive = true } } },
+                )
+            }
+        }
+        composable<EditorRoute> {
+            Readable {
+                EditorScreen(
+                    onBack = { navController.popBackStack() },
+                    // The new clip is on the clips page; Back from there returns to the downloads.
+                    onCut = { navController.navigate(ClipsRoute) { popUpTo<EditorRoute> { inclusive = true } } },
+                )
+            }
+        }
     }
 }

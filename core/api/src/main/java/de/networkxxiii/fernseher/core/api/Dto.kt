@@ -85,6 +85,8 @@ data class ApiMedia(
     val subtitles: String? = null,
     val geo: String? = null,
     @SerialName("all_languages") val allLanguages: Boolean = false,
+    /** The qualities a download to Televisor accepts (streams may hold playlists that can't be downloaded). */
+    val downloads: List<String> = emptyList(),
 )
 
 @Serializable

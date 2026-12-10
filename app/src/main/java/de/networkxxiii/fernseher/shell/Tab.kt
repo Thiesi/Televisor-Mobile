@@ -21,6 +21,15 @@ import kotlinx.serialization.Serializable
 /** A programme's page. Opens on top of the current tab; with [play], it plays the Mediathek once loaded. */
 @Serializable data class ProgrammeRoute(val id: Long, val play: Boolean = false)
 
+/** The person's downloads to Televisor (M8.5). Opens on top of the current tab. */
+@Serializable data object DownloadsRoute
+
+/** The person's clips. Opens on top of the current tab. */
+@Serializable data object ClipsRoute
+
+/** The clip editor for a finished download. */
+@Serializable data class EditorRoute(val download: Long)
+
 /** The five main tabs, in the order the navigation shows them. */
 enum class Tab(val route: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Now(NowRoute, R.string.tab_now, R.drawable.ic_tab_now),

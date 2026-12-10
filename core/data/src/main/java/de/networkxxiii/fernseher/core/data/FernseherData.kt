@@ -101,6 +101,9 @@ class FernseherData(
     /** Every channel as shown or hidden, for the settings. */
     val lineupRows: Flow<List<LineupRow>> = combine(guide.channels, settings.lineupSpec, Lineup::arrange)
 
+    /** Downloads to Televisor and clips, signed in (M8.5). */
+    val library = Library(api, account)
+
     /** The planner's picks and their plan. */
     val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore)
 
