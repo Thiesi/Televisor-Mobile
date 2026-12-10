@@ -72,4 +72,12 @@
     <string name="tv_pair_offline">No connection to Televisor. Please check the TV’s internet connection.</string>
     <string name="tv_pair_busy">Too many sign-in attempts. Please try again in a few minutes.</string>
     <string name="tv_pair_failed">The sign-in didn’t work just now. Please try again later.</string>
+    <string name="tv_reminders">Reminders</string>
+    <string name="tv_reminders_note">A notification comes up on the TV before each picked programme the plan shows on TV. How long before the start:</string>
+    <string name="tv_reminders_off">Off</string>
+    <string name="tv_reminders_minutes">%1$s min</string>
+    <string name="tv_reminders_notifications_off">Notifications for Televisor are turned off on this TV, so no reminders come.</string>
+    <string name="tv_reminders_open_notifications">Notification settings</string>
+    <string name="tv_reminders_not_exact">Without the “Alarms &amp; reminders” permission, reminders come up to ten minutes early.</string>
+    <string name="tv_reminders_allow_exact">Allow</string>
 </resources>

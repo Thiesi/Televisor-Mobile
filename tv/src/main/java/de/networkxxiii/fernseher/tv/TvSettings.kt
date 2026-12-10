@@ -16,7 +16,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Surface
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.Formats
@@ -36,6 +41,7 @@ fun TvSettingsScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, m
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TvAccountSection()
+        TvReminderSection()
         TvSectionHeading(stringResource(R.string.tv_settings_data), Modifier.padding(top = 16.dp))
         Text(
             status?.epgUpdated?.let { stringResource(R.string.tv_settings_updated, Formats.moment(it, lang, now)) }
@@ -73,10 +79,11 @@ fun TvSectionHeading(text: String, modifier: Modifier = Modifier) {
 
 /** A control for the remote: steel outline, steel fill under the focus (the station's buttons). */
 @Composable
-fun TvButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TvButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean? = null) {
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        // One of a choice: the chosen one carries a check mark and says so to TalkBack.
+        modifier = if (selected == null) modifier else modifier.semantics { this.selected = selected; role = Role.RadioButton },
         shape = TvFocus.shape,
         colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
             containerColor = StationColors.Panel,
@@ -94,8 +101,12 @@ fun TvButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
         glow = TvFocus.glow,
     ) {
         androidx.tv.material3.Text(
-            text.uppercaseForUi(),
-            style = ControlLabel,
+            (if (selected == true) "✓ " else "") + text.uppercaseForUi(),
+            // A fixed line height: the check mark comes from a fallback font with taller lines.
+            style = ControlLabel.copy(
+                lineHeight = 18.sp,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
         )
     }

@@ -16,5 +16,6 @@ class TestApplication : Application() {
             this,
             Configuration.Builder().setExecutor(SynchronousExecutor()).build(),
         )
+        connectTv()
     }
 }

@@ -4,6 +4,8 @@ import android.app.Application
 import de.networkxxiii.fernseher.core.data.SyncWorker
 import de.networkxxiii.fernseher.reminders.ReminderNotifications
 import de.networkxxiii.fernseher.reminders.ReminderWorker
+import de.networkxxiii.fernseher.shell.OpenRequest
+import de.networkxxiii.fernseher.tv.TvHost
 import de.networkxxiii.fernseher.widgets.Widgets
 
 class FernseherApplication : Application() {
@@ -17,5 +19,12 @@ class FernseherApplication : Application() {
             Widgets.update(context)
         }
         ReminderNotifications.createChannel(this)
+        connectTv()
     }
+}
+
+/** The TV's screens set the reminders and open a reminder's programme through the app's own code. */
+fun connectTv() {
+    TvHost.reminders = { ReminderWorker.update(it) }
+    TvHost.programme = { context, intent -> (OpenRequest.from(context, intent) as? OpenRequest.Programme)?.id }
 }

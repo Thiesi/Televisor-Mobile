@@ -2,10 +2,12 @@ package de.networkxxiii.fernseher.shell
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.core.content.edit
 import de.networkxxiii.fernseher.MainActivity
 import de.networkxxiii.fernseher.core.data.Selection
+import de.networkxxiii.fernseher.tv.TvActivity
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -17,7 +19,7 @@ sealed interface OpenRequest {
          * The intent that opens it. [tag] keeps intents for different notifications and actions apart
          * (their pending intents would otherwise be one and the same).
          */
-        fun intent(context: Context, tag: String): Intent = Intent(context, MainActivity::class.java)
+        fun intent(context: Context, tag: String): Intent = Intent(context, screen(context))
             .setAction(Intent.ACTION_VIEW)
             .setData(Uri.fromParts("open", tag, null))
             .putExtra(EXTRA_PROGRAMME, id)
@@ -53,6 +55,10 @@ sealed interface OpenRequest {
         private const val EXTRA_TOKEN = "de.networkxxiii.fernseher.extra.TOKEN"
         private const val EXTRA_TAB = "de.networkxxiii.fernseher.extra.TAB"
         private val SLUG = Regex("^[a-z0-9-]{1,64}$")
+
+        /** The app's screen on this device: the TV's on a TV (a reminder opens its programme there). */
+        private fun screen(context: Context): Class<*> =
+            if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) TvActivity::class.java else MainActivity::class.java
 
         /**
          * The app's own secret for its notifications' intents: the activity is exported (for the

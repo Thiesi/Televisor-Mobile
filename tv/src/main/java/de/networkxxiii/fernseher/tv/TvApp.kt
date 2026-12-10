@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 object TvTags {
     const val APP = "tv_app"
@@ -81,6 +83,10 @@ object TvTags {
     const val PAIR_PROBLEM = "tv_pair_problem"
     const val SIGNED_IN = "tv_signed_in"
     const val SIGN_OUT = "tv_sign_out"
+    const val REMINDERS = "tv_reminders"
+    const val REMINDERS_OFF = "tv_reminders_off"
+    const val REMINDERS_NOT_EXACT = "tv_reminders_not_exact"
+    fun reminder(minutes: Int) = "tv_reminder_$minutes"
 }
 
 /** The TV's sections, along the top as on every TV app; the remote's focus selects them. */
@@ -101,6 +107,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         data.watchAccount()
+        // Picks (also from the account), programme data or the reminder time changed: the app sets
+        // the reminders again (also once when the TV app starts), as the phone's screens do.
+        viewModelScope.launch { data.reminderInputs.collect { TvHost.reminders(app) } }
     }
 
     /** When the app comes to the front: sync unless the last complete sync is recent (as on the phone). */
@@ -138,7 +147,7 @@ fun tvLanguage(): String = stringResource(de.networkxxiii.fernseher.core.ui.R.st
  * every edge, as Android TV asks), so nothing is cut off on a set that overscans.
  */
 @Composable
-fun TvApp(vm: TvViewModel = viewModel()) {
+fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = viewModel()) {
     val status by vm.status.collectAsStateWithLifecycle()
     val now by rememberTvNow(vm.clock)
     var tab by rememberSaveable { mutableStateOf(TvTab.Now) }
@@ -162,6 +171,14 @@ fun TvApp(vm: TvViewModel = viewModel()) {
     val open: (Long) -> Unit = { id ->
         returnTo = id
         opened = id
+    }
+    // A reminder asked for its programme: opened over whatever is shown; Back leads to the sections.
+    LaunchedEffect(request) {
+        if (request != null) {
+            returnTo = null
+            opened = request
+            onRequest()
+        }
     }
     val page = opened
     if (page != null) {

@@ -1,0 +1,121 @@
+package de.networkxxiii.fernseher.tv
+
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Looper
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.networkxxiii.fernseher.MainActivity
+import de.networkxxiii.fernseher.TestDataRule
+import de.networkxxiii.fernseher.TestFixtures
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.shell.OpenRequest
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+
+private const val TV = "w960dp-h540dp-land-television-mdpi"
+
+private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.005f))
+
+/** Reminders on the TV (M6.4): the reminder time in the TV's settings. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalTestApi::class)
+class TvReminderTest {
+    @get:Rule(order = 0)
+    val data = TestDataRule(TestFixtures.WITH_PROGRAMME)
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<TvActivity>()
+
+    private fun press(key: Key) {
+        compose.onRoot().performKeyInput { pressKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun theReminderTimeIsChosenByRemote() {
+        val settings = FernseherData.get(ApplicationProvider.getApplicationContext<Application>()).settings
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(TvTags.PAIR).assertIsFocused()
+        // Down to the reminder times, on "Off" (the default); right twice and OK chooses 10 minutes.
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(TvTags.reminder(0)).assertIsFocused().assertIsSelected()
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        compose.onNodeWithTag(TvTags.reminder(10)).assertIsFocused()
+        press(Key.DirectionCenter)
+        assertEquals(10, settings.reminderMinutes.value)
+        compose.onNodeWithTag(TvTags.reminder(10)).assertIsSelected()
+        compose.onNodeWithTag(TvTags.reminder(0)).assertIsNotSelected()
+        compose.onRoot().captureRoboImage("src/test/screenshots/tv-reminders.png", roborazziOptions = options)
+    }
+}
+
+/** A reminder's notification opens its programme on the TV's screen, not the phone's. */
+@RunWith(AndroidJUnit4::class)
+class TvReminderOpenTest {
+    private val data = TestDataRule(TestFixtures.WITH_PROGRAMME)
+    private val compose = createEmptyComposeRule()
+
+    @get:Rule
+    val rules: TestRule = RuleChain.outerRule(data).around(compose)
+
+    private val app: Application get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun aRemindersTapOpensTheProgrammeOnTheTv() {
+        val phone = OpenRequest.Programme(3).intent(app, "phone")
+        assertEquals(MainActivity::class.java.name, phone.component?.className)
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val intent = OpenRequest.Programme(3).intent(app, "tv")
+        assertEquals(TvActivity::class.java.name, intent.component?.className)
+        ActivityScenario.launch<TvActivity>(intent).use {
+            compose.waitUntil(15_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                compose.onAllNodes(hasTestTag(TvTags.PROGRAMME)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun anotherAppsIntentOpensNothing() {
+        val forged = Intent(app, TvActivity::class.java).setAction(Intent.ACTION_VIEW)
+            .putExtra("de.networkxxiii.fernseher.extra.PROGRAMME", 3L)
+        ActivityScenario.launch<TvActivity>(forged).use {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            assertEquals(0, compose.onAllNodes(hasTestTag(TvTags.PROGRAMME)).fetchSemanticsNodes().size)
+            compose.onNodeWithTag(TvTags.screen(TvTab.Now)).assertExists()
+        }
+    }
+}
