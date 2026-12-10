@@ -75,6 +75,8 @@ class TvAppTest {
         press(Key.DirectionUp)
         node(TvTags.tab(TvTab.Now)).assertIsFocused()
         press(Key.DirectionRight)
+        node(TvTags.tab(TvTab.Guide)).assertIsFocused().assertIsSelected()
+        press(Key.DirectionRight)
         node(TvTags.tab(TvTab.Settings)).assertIsFocused().assertIsSelected()
         node(TvTags.screen(TvTab.Settings)).assertIsDisplayed()
         press(Key.DirectionDown)

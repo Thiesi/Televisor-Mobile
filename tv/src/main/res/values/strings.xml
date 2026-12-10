@@ -32,4 +32,29 @@
     <string name="tv_sync_failed_server">Der letzte Abgleich ging nicht: Televisor hat nicht richtig geantwortet. Bitte später noch einmal versuchen.</string>
     <string name="tv_settings_about">Über</string>
     <string name="tv_settings_version">Televisor für Android TV, Version %1$s. Ein Dienst von NETWORK XXIII.</string>
+    <string name="tv_tab_guide">Programm</string>
+    <string name="tv_guide_today">Heute</string>
+    <string name="tv_guide_tomorrow">Morgen</string>
+    <string name="tv_guide_loading">Programm wird geladen …</string>
+    <string name="tv_guide_empty">Für diesen Tag sind keine Programmdaten gespeichert.</string>
+    <string name="tv_picked">Vorgemerkt</string>
+
+    <string name="tv_programme_play">Abspielen</string>
+    <string name="tv_programme_play_entry">Abspielen: %1$s</string>
+    <string name="tv_programme_play_busy">Stream wird abgerufen …</string>
+    <string name="tv_programme_play_failed">Der Stream konnte gerade nicht abgerufen werden.</string>
+    <string name="tv_programme_no_player">Auf diesem Fernseher ist keine App installiert, die diesen Stream abspielen kann, zum Beispiel VLC oder Kodi.</string>
+    <string name="tv_programme_pick">Vormerken</string>
+    <string name="tv_programme_unpick">Vorgemerkt ✓</string>
+    <string name="tv_programme_loading">Mediathek wird geprüft …</string>
+    <string name="tv_programme_offline">Ohne Verbindung zeigt Televisor nur die gespeicherten Angaben; die Mediathek erscheint, sobald wieder eine Verbindung besteht.</string>
+    <string name="tv_programme_no_media">(Noch) nicht in der Mediathek gefunden.</string>
+    <string name="tv_programme_no_description">Zu dieser Sendung wurde keine Beschreibung gesendet.</string>
+    <string name="tv_programme_gone">Diese Sendung ist in den Programmdaten nicht mehr zu finden.</string>
+    <string name="tv_programme_subtitles">Untertitel</string>
+    <string name="tv_programme_age">ab %1$d</string>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d Min.</item>
+        <item quantity="other">%1$d Min.</item>
+    </plurals>
 </resources>

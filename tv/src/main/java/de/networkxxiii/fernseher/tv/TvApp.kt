@@ -65,11 +65,21 @@ object TvTags {
     const val NOW_EMPTY = "tv_now_empty"
     fun nowRow(slug: String) = "tv_now_row_$slug"
     const val SYNC = "tv_sync"
+    const val GUIDE = "tv_guide"
+    fun day(d: java.time.LocalDate) = "tv_day_$d"
+    fun cell(id: Long) = "tv_cell_$id"
+    fun picked(id: Long) = "tv_picked_$id"
+    const val PROGRAMME = "tv_programme"
+    fun play(media: Long) = "tv_play_$media"
+    const val PICK = "tv_pick"
+    const val NOTE = "tv_note"
+    const val DESCRIPTION = "tv_description"
 }
 
 /** The TV's sections, along the top as on every TV app; the remote's focus selects them. */
 enum class TvTab(val label: Int) {
     Now(R.string.tv_tab_now),
+    Guide(R.string.tv_tab_guide),
     Settings(R.string.tv_tab_settings),
 }
 
@@ -125,6 +135,13 @@ fun TvApp(vm: TvViewModel = viewModel()) {
     val status by vm.status.collectAsStateWithLifecycle()
     val now by rememberTvNow(vm.clock)
     var tab by rememberSaveable { mutableStateOf(TvTab.Now) }
+    // The programme page, over the sections; Back closes it and the focus returns to where it was opened.
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    var returnTo by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Only at the start does a screen take the focus by itself (Now's first row); after that the
+    // remote leads, and a screen takes it back only when its programme page closes.
+    var started by rememberSaveable { mutableStateOf(false) }
+    val restored = { returnTo = null; started = true }
     val tabFocus = remember { TvTab.entries.associateWith { FocusRequester() } }
     LifecycleResumeEffect(Unit) {
         vm.syncIfDue()
@@ -134,6 +151,23 @@ fun TvApp(vm: TvViewModel = viewModel()) {
     BackHandler(enabled = tab != TvTab.Now) {
         tab = TvTab.Now
         runCatching { tabFocus.getValue(TvTab.Now).requestFocus() }
+    }
+    val open: (Long) -> Unit = { id ->
+        returnTo = id
+        opened = id
+    }
+    val page = opened
+    if (page != null) {
+        BackHandler { opened = null }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(StationColors.Background)
+                .padding(horizontal = 48.dp, vertical = 27.dp),
+        ) {
+            TvProgrammeScreen(page, now)
+        }
+        return
     }
     Column(
         Modifier
@@ -145,7 +179,8 @@ fun TvApp(vm: TvViewModel = viewModel()) {
         TvTopBar(tab, now, tabFocus) { tab = it }
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
             when (tab) {
-                TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)))
+                TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)), returnTo, !started, restored, open)
+                TvTab.Guide -> TvGuideScreen(now, Modifier.testTag(TvTags.screen(TvTab.Guide)), returnTo, restored, open)
                 TvTab.Settings -> TvSettingsScreen(status, now, vm::refresh, Modifier.testTag(TvTags.screen(TvTab.Settings)))
             }
         }

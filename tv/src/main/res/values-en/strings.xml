@@ -29,4 +29,29 @@
     <string name="tv_sync_failed_server">The last sync didn’t work: Televisor didn’t answer properly. Please try again later.</string>
     <string name="tv_settings_about">About</string>
     <string name="tv_settings_version">Televisor for Android TV, version %1$s. A service of NETWORK XXIII.</string>
+    <string name="tv_tab_guide">Guide</string>
+    <string name="tv_guide_today">Today</string>
+    <string name="tv_guide_tomorrow">Tomorrow</string>
+    <string name="tv_guide_loading">Loading the guide …</string>
+    <string name="tv_guide_empty">No programme data is stored for this day.</string>
+    <string name="tv_picked">Picked</string>
+
+    <string name="tv_programme_play">Play</string>
+    <string name="tv_programme_play_entry">Play: %1$s</string>
+    <string name="tv_programme_play_busy">Fetching the stream …</string>
+    <string name="tv_programme_play_failed">The stream couldn’t be fetched just now.</string>
+    <string name="tv_programme_no_player">No app on this TV can play this stream, for example VLC or Kodi.</string>
+    <string name="tv_programme_pick">Pick</string>
+    <string name="tv_programme_unpick">Picked ✓</string>
+    <string name="tv_programme_loading">Checking the Mediathek …</string>
+    <string name="tv_programme_offline">Without a connection, Televisor shows only what is stored; the Mediathek appears once there is a connection again.</string>
+    <string name="tv_programme_no_media">Not found in the Mediathek (yet).</string>
+    <string name="tv_programme_no_description">No description was broadcast for this programme.</string>
+    <string name="tv_programme_gone">This programme can no longer be found in the programme data.</string>
+    <string name="tv_programme_subtitles">Subtitles</string>
+    <string name="tv_programme_age">from %1$d</string>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
 </resources>

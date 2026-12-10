@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -100,6 +101,9 @@ fun TvNowScreen(
     status: DataStatus?,
     now: Instant,
     modifier: Modifier = Modifier,
+    returnTo: Long? = null,
+    takeFocus: Boolean = true,
+    onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
     vm: TvNowViewModel = viewModel(),
 ) {
@@ -113,7 +117,7 @@ fun TvNowScreen(
     val rows = remember(lineup, programmes, now, hidden) {
         lineup?.let { l -> programmes?.let { nowAndNext(l, it, now, hidden) } }
     }
-    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, onProgramme)
+    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, returnTo, takeFocus, onFocused, onProgramme)
 }
 
 /** For every channel of the line-up, what runs now (with the red lamp) and what follows; one row per channel. */
@@ -124,11 +128,15 @@ fun TvNowContent(
     status: DataStatus?,
     now: Instant,
     modifier: Modifier = Modifier,
+    returnTo: Long? = null,
+    takeFocus: Boolean = true,
+    onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
 ) {
     val first = remember { FocusRequester() }
-    // The first row takes the focus once, when the list first appears; afterwards the remote leads.
-    var focused by rememberSaveable { mutableStateOf(false) }
+    // The row a programme page was opened from takes the focus back; at the start, the first row.
+    val back = rows?.indexOfFirst { r -> returnTo != null && (r.current?.id == returnTo || r.next?.id == returnTo) }?.takeIf { it >= 0 }
+    val focusAt = back ?: 0
     Column(modifier.fillMaxSize()) {
         TvStaleNotice(status, now)
         when {
@@ -140,18 +148,18 @@ fun TvNowContent(
             }
             else -> {
                 LazyColumn(
-                    Modifier.fillMaxSize().testTag(TvTags.NOW_LIST),
+                    Modifier.fillMaxSize().focusRestorer(first).testTag(TvTags.NOW_LIST),
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(rows, key = { _, r -> r.channel.key }) { i, row ->
-                        TvNowRow(row, genres, now, if (i == 0) Modifier.focusRequester(first) else Modifier, onProgramme)
+                        TvNowRow(row, genres, now, if (i == focusAt) Modifier.focusRequester(first) else Modifier, onProgramme)
                     }
                 }
                 LaunchedEffect(Unit) {
-                    if (!focused) {
+                    if (takeFocus || back != null) {
                         runCatching { first.requestFocus() }
-                        focused = true
+                        onFocused()
                     }
                 }
             }
