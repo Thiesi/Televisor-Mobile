@@ -153,6 +153,8 @@ class Planner(
     private val epgUpdated: Flow<Instant?>,
     private val clock: Clock,
     private val store: PlanStore,
+    /** An airing's start in the programme data on the device; null when it isn't there (or not known). */
+    private val airingStart: suspend (Long) -> Instant? = { null },
 ) {
     val picks: StateFlow<List<Pick>> = settings.picks
     val mode: StateFlow<PlanMode> = settings.planMode
@@ -211,7 +213,13 @@ class Planner(
         if (keep) withContext(NonCancellable + Dispatchers.IO) {
             val old = store.load()
             // New programme data may have moved or dropped a planned airing: noted until dismissed.
-            note(old?.let { PlanChanges.between(it, plan, clock.instant()) }.orEmpty(), plan)
+            var found = old?.let { PlanChanges.between(it, plan, clock.instant()) }.orEmpty()
+            // With picks added or removed as well, a pick may have moved for one of them, which is no
+            // news: then only an airing the new data moved or dropped counts.
+            if (old != null && !PlanChanges.samePicks(old.key, plan.key)) {
+                found = found.filter { c -> airingStart(c.was ?: c.event) != c.from }
+            }
+            note(found, plan)
             store.save(plan)
         }
         return plan

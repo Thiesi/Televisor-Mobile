@@ -105,7 +105,7 @@ class FernseherData(
     val library = Library(api, account)
 
     /** The planner's picks and their plan. */
-    val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore)
+    val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore) { guide.programme(it)?.start }
 
     /** What the reminders depend on: when it changes, they are set again. */
     val reminderInputs: Flow<List<Any?>> = combine(

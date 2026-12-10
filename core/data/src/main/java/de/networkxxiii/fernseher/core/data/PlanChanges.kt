@@ -68,6 +68,9 @@ object PlanChanges {
     /** The part of a plan's key that is not the picks: mode and left-out channels. */
     private fun setup(key: String) = key.substringAfter('|')
 
+    /** Whether two plans' keys were made for the same picks (with the same stars, in the same order). */
+    fun samePicks(a: String, b: String) = a.substringBefore('|') == b.substringBefore('|')
+
     /**
      * What changed for the picks between [old] and [new], two plans made with the same mode and
      * channels against different programme data (picks added or removed meanwhile don't matter: only

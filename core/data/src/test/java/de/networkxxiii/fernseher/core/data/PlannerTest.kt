@@ -88,6 +88,42 @@ class PlannerTest {
     }
 
     @Test
+    fun aPickMovedForAnAddedPickIsNoNewsButADroppedAiringStillIs() = runTest {
+        // The airings on the device: Tatort's stays at 20:15 in the new data, until it is dropped.
+        val airings = mutableMapOf(1L to Instant.parse("2026-12-09T20:15:00Z"))
+        planner = Planner(
+            FernseherApi(OkHttpClient(), server.url("/api/v1/")), settings, rows, epg,
+            Clock.fixed(now, ZoneOffset.UTC), PlanStore.Memory(),
+        ) { airings[it] }
+        planner.setPicked(1, true)
+        answer = """{"assignments":[{"event":1,"title":"Tatort","reason":"as_selected",""" +
+            """"option":{"kind":"live","start":"2026-12-09T20:15:00Z","end":"2026-12-09T21:45:00Z","event":1,"channels":["das-erste"]}}]}"""
+        planner.current()
+        // A second pick at the same time, with newer programme data: Tatort goes to the Mediathek
+        // because of the pick, not because the data moved it.
+        val withSecond = """{"assignments":[{"event":1,"title":"Tatort","reason":"overlap",""" +
+            """"option":{"kind":"mediathek","event":1}},""" +
+            """{"event":2,"title":"Doku","reason":"as_selected","option":{"kind":"live","start":"2026-12-09T20:15:00Z",""" +
+            """"end":"2026-12-09T21:00:00Z","event":2,"channels":["zdf"]}}]}"""
+        epg.value = now.plusSeconds(3600)
+        answer = withSecond
+        planner.setPicked(2, true)
+        planner.current()
+        assertTrue(planner.changes.first().isEmpty())
+        // Taken out again, and this time the new data has dropped Tatort's airing: that is news.
+        planner.setPicked(2, false)
+        answer = """{"assignments":[{"event":1,"title":"Tatort","reason":"as_selected",""" +
+            """"option":{"kind":"live","start":"2026-12-09T20:15:00Z","end":"2026-12-09T21:45:00Z","event":1,"channels":["das-erste"]}}]}"""
+        planner.current()
+        airings.remove(1L)
+        epg.value = now.plusSeconds(7200)
+        answer = withSecond
+        planner.setPicked(2, true)
+        planner.current()
+        assertEquals(listOf(PlanChange.Kind.Mediathek), planner.changes.first().map { it.kind })
+    }
+
+    @Test
     fun withoutPicksThereIsNothingToAsk() = runTest {
         assertEquals(PlanState.Empty, planner.state.first())
         assertTrue(bodies.isEmpty())
