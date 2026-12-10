@@ -1,5 +1,7 @@
 package de.networkxxiii.fernseher.core.data
 
+import kotlinx.coroutines.delay
+import java.time.Duration
 import android.content.SharedPreferences
 import de.networkxxiii.fernseher.core.api.ApiException
 import de.networkxxiii.fernseher.core.api.ApiJson
@@ -129,6 +131,18 @@ class AccountSync(
             takeGenres(me.hiddenGenres)
             takePlan(me.plan)
             write(token, gen)
+        }
+    }
+
+    /**
+     * While the app is on screen: reads the account [every] so often (the website checks once a minute
+     * while its tab is visible), so changes made on the website show without a pull to refresh. Runs
+     * until cancelled; signed out, it only waits.
+     */
+    suspend fun follow(every: Duration = FOLLOW_EVERY): Nothing {
+        while (true) {
+            delay(every.toMillis())
+            if (account.state.value is AccountState.SignedIn) pull()
         }
     }
 
@@ -272,6 +286,9 @@ class AccountSync(
 
         /** How long after the last change the settings are written. */
         const val WRITE_AFTER_MS = 1_500L
+
+        /** How often [follow] reads the account: as the website, once a minute. */
+        val FOLLOW_EVERY: Duration = Duration.ofMinutes(1)
 
         /**
          * The picks after changes on both sides since [base]: the account's, without what the

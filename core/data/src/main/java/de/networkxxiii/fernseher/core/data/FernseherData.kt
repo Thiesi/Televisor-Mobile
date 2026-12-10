@@ -90,6 +90,9 @@ class FernseherData(
         scope.launch { accountSync.pull() }
     }
 
+    /** While a screen is on: reads the account once a minute, so changes made on the website show. */
+    suspend fun followAccount(): Nothing = accountSync.follow()
+
     /** Signs out, for the whole process. */
     fun signOut() {
         scope.launch { account.signOut() }

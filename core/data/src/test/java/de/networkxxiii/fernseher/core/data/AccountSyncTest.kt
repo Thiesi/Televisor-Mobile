@@ -9,6 +9,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import java.time.Duration
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -134,6 +139,26 @@ class AccountSyncTest {
         remote.lineup = lineup; remote.genres = genres; remote.picks = picks; remote.mode = mode
         sync.pull()
         calls.clear()
+    }
+
+    @Test
+    fun followingTheAccountTakesAWebsiteChangeWithoutARefresh() = runBlocking {
+        agreed()
+        val following = launch(Dispatchers.Default) { sync.follow(Duration.ofMillis(50)) }
+        synchronized(remote) { remote.websiteSetsPicks("3") }
+        withTimeout(5_000) { while (settings.picks.value != listOf(Pick(3))) delay(20) }
+        following.cancel()
+        assertTrue(calls.all { it == "GET me" })
+    }
+
+    @Test
+    fun signedOutFollowingAsksNothing() = runBlocking {
+        account.forget()
+        calls.clear()
+        val following = launch(Dispatchers.Default) { sync.follow(Duration.ofMillis(20)) }
+        delay(300)
+        following.cancel()
+        assertTrue(calls.isEmpty())
     }
 
     @Test

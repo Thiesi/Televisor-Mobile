@@ -57,6 +57,9 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.syncAccount()
     }
 
+    /** While on screen: the account once a minute. */
+    suspend fun followAccount(): Nothing = data.followAccount()
+
     /** Pull to refresh, or the button in the settings. */
     fun refresh() {
         data.syncInBackground()

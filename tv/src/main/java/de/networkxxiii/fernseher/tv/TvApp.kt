@@ -43,7 +43,6 @@ import de.networkxxiii.fernseher.core.data.Reminder
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -131,6 +130,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         data.syncAccount()
     }
 
+    suspend fun followAccount(): Nothing = data.followAccount()
+
     companion object {
         val SYNC_ON_START_AFTER: Duration = Duration.ofMinutes(30)
     }
@@ -172,9 +173,13 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
     val nowList = rememberLazyListState()
     val guideList = rememberLazyListState()
     val guideScroll = rememberScrollState()
-    LifecycleResumeEffect(Unit) {
-        vm.syncIfDue()
-        onPauseOrDispose { }
+    // On screen: sync unless recent, then read the account once a minute (changes made on the website or the phone).
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.syncIfDue()
+            vm.followAccount()
+        }
     }
     // Back from another section goes to Now first, as TV apps do; Back on Now leaves the app.
     BackHandler(enabled = tab != TvTab.Now) {

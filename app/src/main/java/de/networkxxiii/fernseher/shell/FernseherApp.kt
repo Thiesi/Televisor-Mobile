@@ -28,7 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -63,10 +65,14 @@ fun FernseherApp(
 ) {
     val status by data.status.collectAsStateWithLifecycle()
     val now by rememberNow(data.clock)
-    // Each time the app comes to the front: sync unless the last sync is recent.
-    LifecycleStartEffect(data) {
-        data.syncIfDue()
-        onStopOrDispose { }
+    // Each time the app comes to the front: sync unless the last sync is recent; then, while it stays
+    // there, read the account once a minute, so changes made on the website show (as the website does).
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(data, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            data.syncIfDue()
+            data.followAccount()
+        }
     }
     // The current tab follows the tab screens; a channel or programme page opened from a tab belongs
     // to it, and the tab keeps that stack when the user switches away and back.
