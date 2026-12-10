@@ -126,13 +126,21 @@ jobs:
           arch: x86_64
           profile: tv_1080p
           emulator-build: '16740729'
+          # The Google TV image is heavier than Android TV's: room enough for both.
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           disable-animations: true
-          pre-emulator-launch-script: python3 -B .github/scripts/pin_emulator_image.py
+          pre-emulator-launch-script: |
+            python3 -B .github/scripts/pin_emulator_image.py
+            sh .github/scripts/early_logcat.sh "$GITHUB_WORKSPACE/emulator-logcat.txt"
           script: ./gradlew :app:connectedDebugAndroidTest --max-workers=2 -Pandroid.testInstrumentationRunnerArguments.class=de.networkxxiii.fernseher.TvJourneyTest
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: tv-journey-reports-${{ matrix.target }}
           retention-days: 7
-          path: app/build/reports/androidTests/
+          path: |
+            app/build/reports/androidTests/
+            emulator-logcat.txt
