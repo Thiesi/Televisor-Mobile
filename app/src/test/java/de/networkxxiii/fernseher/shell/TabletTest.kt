@@ -41,6 +41,11 @@ class TabletTest {
 
     private fun paneCount() = compose.onAllNodes(hasTestTag(ShellTags.PANE)).fetchSemanticsNodes().size
 
+    /** The pane's page has given up on the (unreachable) details: the same state on every machine. */
+    private fun paneSettled() = compose.waitUntil(5_000) {
+        compose.onAllNodes(hasTestTag(ProgrammeTags.RETRY) and inPane).fetchSemanticsNodes().isNotEmpty()
+    }
+
     @Test
     @Config(qualifiers = "de-w1280dp-h800dp")
     fun aProgrammeOpensBesideTheList() {
@@ -87,7 +92,7 @@ class TabletTest {
     @Config(qualifiers = "de-w1280dp-h800dp-mdpi")
     fun screenshotNowWithPane() {
         compose.onNodeWithTag(NowTags.row("das-erste")).performClick()
-        compose.waitForIdle()
+        paneSettled()
         compose.onRoot().captureRoboImage("src/test/screenshots/tablet-now-pane.png", roborazziOptions = options)
     }
 
@@ -97,7 +102,7 @@ class TabletTest {
         compose.onNodeWithTag(Tab.Guide.navTag).performClick()
         compose.onNodeWithTag(GuideTags.VIEW_LIST).performClick()
         compose.onNodeWithTag(de.networkxxiii.fernseher.guide.programmeTag(1)).performClick()
-        compose.waitForIdle()
+        paneSettled()
         compose.onRoot().captureRoboImage("src/test/screenshots/tablet-guide-pane.png", roborazziOptions = options)
     }
 
