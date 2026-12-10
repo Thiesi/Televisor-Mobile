@@ -50,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.networkxxiii.fernseher.R
+import kotlinx.coroutines.launch
+import de.networkxxiii.fernseher.core.data.PlanChange
 import de.networkxxiii.fernseher.core.api.ApiAssignment
 import de.networkxxiii.fernseher.core.api.ApiPlanOption
 import de.networkxxiii.fernseher.core.api.ApiPlanResult
@@ -107,6 +109,9 @@ object PlannerTags {
     const val SHARE_LINK = "planner_share_link"
     const val CLEAR = "planner_clear"
     const val CLEAR_CONFIRM = "planner_clear_confirm"
+    const val CHANGES = "planner_changes"
+    const val CHANGES_SEEN = "planner_changes_seen"
+    fun change(event: Long) = "planner_change_$event"
     fun mode(mode: PlanMode) = "planner_mode_${mode.code}"
     fun row(event: Long) = "planner_row_$event"
     fun remove(event: Long) = "planner_remove_$event"
@@ -185,6 +190,13 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMode(mode: PlanMode) = planner.setMode(mode)
 
+    /** Airings that new programme data moved or dropped, until the person has seen them. */
+    val changes: StateFlow<List<PlanChange>> = planner.changes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun changesSeen() {
+        viewModelScope.launch { planner.dismissChanges() }
+    }
+
     fun remove(event: Long) = planner.setPicked(event, false)
 
     fun clear() = planner.clear()
@@ -203,12 +215,15 @@ fun PlannerScreen(
     val mode by vm.mode.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val names by vm.names.collectAsStateWithLifecycle()
+    val changes by vm.changes.collectAsStateWithLifecycle()
     val context = LocalContext.current
     PlannerContent(
         picks, mode, state, names, now,
         onMode = vm::setMode, onRemove = vm::remove, onClear = vm::clear, onRetry = vm::retry,
         onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
         reminders = { ReminderSection(it) },
+        changes = changes,
+        onChangesSeen = vm::changesSeen,
     )
 }
 
@@ -229,6 +244,8 @@ fun PlannerContent(
     onShare: (String) -> Unit = {},
     reminders: @Composable (Modifier) -> Unit = {},
     shared: SharedView? = null,
+    changes: List<PlanChange> = emptyList(),
+    onChangesSeen: () -> Unit = {},
 ) {
     // A shared selection is only looked at: nothing to remove, clear or be reminded of.
     val remove = onRemove.takeIf { shared == null }
@@ -257,6 +274,9 @@ fun PlannerContent(
             ModeChoice(mode, onMode)
         }
         shared?.let { SharedNotice(picks.size, it, Modifier.padding(horizontal = Spacing.L)) }
+        if (shared == null && changes.isNotEmpty()) {
+            PlanChangesNotice(changes, names, uiLanguage(), now, onProgramme, onChangesSeen, Modifier.padding(horizontal = Spacing.L))
+        }
 
         when (state) {
             null -> Unit

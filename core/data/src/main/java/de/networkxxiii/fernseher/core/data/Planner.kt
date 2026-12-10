@@ -25,6 +25,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.buildJsonObject
@@ -84,11 +88,20 @@ interface PlanStore {
     fun load(): SavedPlan?
     fun save(plan: SavedPlan)
 
+    /** Changes to the picks' airings not yet dismissed ([PlanChanges]). */
+    fun loadChanges(): List<PlanChange>
+    fun saveChanges(list: List<PlanChange>)
+
     class Memory : PlanStore {
         @Volatile private var plan: SavedPlan? = null
+        @Volatile private var changes: List<PlanChange> = emptyList()
         override fun load() = plan
         override fun save(plan: SavedPlan) {
             this.plan = plan
+        }
+        override fun loadChanges() = changes
+        override fun saveChanges(list: List<PlanChange>) {
+            changes = list
         }
     }
 
@@ -99,12 +112,23 @@ interface PlanStore {
         }.getOrNull()
 
         /** The planner screen and the reminders may save at once: one writer at a time, each with its own temp file. */
-        override fun save(plan: SavedPlan) {
+        override fun save(plan: SavedPlan) = write(file, plan.toJson())
+
+        private val changesFile get() = File(file.parentFile, file.name + ".changes")
+
+        override fun loadChanges(): List<PlanChange> =
+            runCatching { if (changesFile.exists()) PlanChange.listFromJson(changesFile.readText()) else emptyList() }.getOrDefault(emptyList())
+
+        override fun saveChanges(list: List<PlanChange>) {
+            if (list.isEmpty()) synchronized(LOCK) { changesFile.delete() } else write(changesFile, PlanChange.listToJson(list))
+        }
+
+        private fun write(target: File, text: String) {
             synchronized(LOCK) {
                 runCatching {
-                    val tmp = File.createTempFile(file.name, ".tmp", file.parentFile)
-                    tmp.writeText(plan.toJson())
-                    if (!tmp.renameTo(file)) tmp.delete()
+                    val tmp = File.createTempFile(target.name, ".tmp", target.parentFile)
+                    tmp.writeText(text)
+                    if (!tmp.renameTo(target)) tmp.delete()
                 }
             }
         }
@@ -181,8 +205,39 @@ class Planner(
 
     private suspend fun ask(r: ApiPlanRequest, epg: Long?, keep: Boolean = true): SavedPlan {
         val plan = SavedPlan(keyOf(r), api.plan(r), clock.instant().epochSecond, epg)
-        if (keep) withContext(Dispatchers.IO) { store.save(plan) }
+        if (keep) withContext(Dispatchers.IO) {
+            val old = store.load()
+            store.save(plan)
+            // New programme data may have moved or dropped a planned airing: noted until dismissed.
+            if (old != null) note(PlanChanges.between(old, plan, clock.instant()))
+        }
         return plan
+    }
+
+    private val changeState = MutableStateFlow<List<PlanChange>?>(null)
+    private val changeLock = Mutex()
+
+    private suspend fun known(): List<PlanChange> =
+        changeState.value ?: withContext(Dispatchers.IO) { store.loadChanges() }.also { changeState.compareAndSet(null, it) }
+
+    private suspend fun note(found: List<PlanChange>) {
+        if (found.isEmpty()) return
+        changeLock.withLock {
+            val merged = PlanChanges.merge(known(), found, picks.value.map { it.event }.toSet(), clock.instant())
+            withContext(Dispatchers.IO) { store.saveChanges(merged) }
+            changeState.value = merged
+        }
+    }
+
+    /** The picks' airings that moved or went since the person last looked, still picked and still ahead. */
+    val changes: Flow<List<PlanChange>> = combine(changeState.onStart { known() }.filterNotNull(), picked) { list, p ->
+        list.filter { it.event in p && PlanChanges.current(it, clock.instant()) }
+    }
+
+    /** The person has seen the changes. */
+    suspend fun dismissChanges() = changeLock.withLock {
+        withContext(Dispatchers.IO) { store.saveChanges(emptyList()) }
+        changeState.value = emptyList()
     }
 
     /**

@@ -56,7 +56,7 @@ fun String.uppercaseForUi(): String =
     uppercase(java.util.Locale.forLanguageTag(stringResource(R.string.ui_locale)))
 
 /** Draws a vertical edge bar on the start side (left, or right in right-to-left layouts). */
-private fun Modifier.startEdge(color: Color?, width: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+fun Modifier.startEdge(color: Color?, width: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
     if (color != null) {
         val w = width.toPx()
         val x = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f

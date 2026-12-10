@@ -183,6 +183,15 @@
     <string name="planner_share_note">The link contains only the picked programmes. Whoever opens it sees the plan and can take it over.</string>
     <string name="planner_share_button">Share link</string>
     <string name="planner_not_optimal">Many overlapping picks: this plan is good, but may not be the best possible one.</string>
+    <string name="planner_changes">New programme data changed your plan:</string>
+    <string name="planner_change_moved">%1$s: now %2$s on %3$s (was %4$s)</string>
+    <string name="planner_change_moved_plain">%1$s: now %2$s (was %3$s)</string>
+    <string name="planner_change_mediathek">%1$s (was %2$s): now planned in the Mediathek only</string>
+    <string name="planner_change_unplanned">%1$s (was %2$s): can no longer be planned</string>
+    <string name="planner_changes_seen">Got it</string>
+    <string name="plan_change_channel">Changes to the plan</string>
+    <string name="plan_change_channel_note">When new programme data moves or drops a picked programme.</string>
+    <string name="plan_change_title">Your plan has changed</string>
     <string name="planner_clear">Remove all picks</string>
     <string name="planner_clear_title">Remove all %1$s picks?</string>
     <string name="planner_clear_confirm">Remove</string>

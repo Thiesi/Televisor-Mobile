@@ -19,6 +19,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import de.networkxxiii.fernseher.R
+import de.networkxxiii.fernseher.planner.PlanChangeNotifications
 import de.networkxxiii.fernseher.core.data.Airing
 import de.networkxxiii.fernseher.core.data.CurrentPlan
 import de.networkxxiii.fernseher.core.data.FernseherData
@@ -68,6 +69,8 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val list = Reminders.of(current.plan.result, minutes, now, airings)
                     .map { it.copy(channel = names[it.channel] ?: it.channel) }
                 alarms.replace(list, now)
+                // New programme data that moved or dropped a planned airing: a notification too.
+                PlanChangeNotifications.showNew(applicationContext, data.planner.changes.first(), names, now)
                 Result.success()
             }
         }

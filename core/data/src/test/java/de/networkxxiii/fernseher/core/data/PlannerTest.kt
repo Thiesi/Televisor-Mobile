@@ -31,13 +31,14 @@ class PlannerTest {
     private lateinit var planner: Planner
 
     private val plan = checkNotNull(javaClass.getResource("/fixtures/plan.json")).readText()
+    @Volatile private var answer = plan
 
     @Before
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 bodies += request.body?.utf8().orEmpty()
-                return MockResponse.Builder().code(200).body(plan).build()
+                return MockResponse.Builder().code(200).body(answer).build()
             }
         }
         server.start()
@@ -51,6 +52,31 @@ class PlannerTest {
     fun tearDown() = server.close()
 
     private suspend fun settled() = planner.state.first { it !is PlanState.Loading }
+
+    @Test
+    fun newProgrammeDataThatMovesAPlannedAiringIsNotedUntilDismissed() = runTest {
+        planner.setPicked(1, true)
+        fun answer(start: String) = """{"assignments":[{"event":1,"title":"Tatort","reason":"as_selected",""" +
+            """"option":{"kind":"live","start":"$start","end":"2026-12-09T21:45:00Z","event":1,"channels":["das-erste"]}}]}"""
+        answer = answer("2026-12-09T20:15:00Z")
+        planner.current()
+        assertTrue(planner.changes.first().isEmpty())
+        // The next programme data has it a quarter of an hour later.
+        epg.value = now.plusSeconds(3600)
+        answer = answer("2026-12-09T20:30:00Z")
+        planner.current()
+        val moved = PlanChange(1, "Tatort", PlanChange.Kind.Moved, Instant.parse("2026-12-09T20:15:00Z"), Instant.parse("2026-12-09T20:30:00Z"), listOf("das-erste"))
+        assertEquals(listOf(moved), planner.changes.first())
+        planner.dismissChanges()
+        assertTrue(planner.changes.first().isEmpty())
+        // A pick taken out takes its change with it.
+        epg.value = now.plusSeconds(7200)
+        answer = answer("2026-12-09T20:45:00Z")
+        planner.current()
+        assertEquals(1, planner.changes.first().size)
+        planner.setPicked(1, false)
+        assertTrue(planner.changes.first().isEmpty())
+    }
 
     @Test
     fun withoutPicksThereIsNothingToAsk() = runTest {

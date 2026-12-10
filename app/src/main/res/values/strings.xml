@@ -193,6 +193,15 @@
     <string name="planner_share_button">Link teilen</string>
     <string name="planner_not_optimal">Viele Überschneidungen: Dieser Plan ist gut, aber vielleicht nicht der bestmögliche.</string>
     <string name="planner_clear">Alle Vormerkungen entfernen</string>
+    <string name="planner_changes">Neue Programmdaten haben deinen Plan geändert:</string>
+    <string name="planner_change_moved">%1$s: jetzt %2$s auf %3$s (bisher %4$s)</string>
+    <string name="planner_change_moved_plain">%1$s: jetzt %2$s (bisher %3$s)</string>
+    <string name="planner_change_mediathek">%1$s (bisher %2$s): jetzt nur noch in der Mediathek geplant</string>
+    <string name="planner_change_unplanned">%1$s (bisher %2$s): nicht mehr planbar</string>
+    <string name="planner_changes_seen">Verstanden</string>
+    <string name="plan_change_channel">Änderungen am Plan</string>
+    <string name="plan_change_channel_note">Wenn neue Programmdaten eine vorgemerkte Sendung verschieben oder streichen.</string>
+    <string name="plan_change_title">Dein Plan hat sich geändert</string>
     <string name="planner_clear_title">Alle %1$s Vormerkungen entfernen?</string>
     <string name="planner_clear_confirm">Entfernen</string>
     <string name="planner_clear_cancel">Abbrechen</string>
