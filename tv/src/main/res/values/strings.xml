@@ -76,11 +76,14 @@
     <string name="tv_pair_busy">Zu viele Anmeldeversuche. Bitte in ein paar Minuten noch einmal versuchen.</string>
     <string name="tv_pair_failed">Die Anmeldung ging gerade nicht. Bitte später noch einmal versuchen.</string>
     <string name="tv_reminders">Erinnerungen</string>
-    <string name="tv_reminders_note">Vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt, kommt eine Benachrichtigung auf dem Fernseher. Wie lange vor Beginn:</string>
+    <string name="tv_reminders_note">Vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt, erinnert Televisor: als Hinweis, solange die App geöffnet ist, und als Benachrichtigung, wo der Fernseher sie anzeigt. Wie lange vor Beginn:</string>
     <string name="tv_reminders_off">Aus</string>
     <string name="tv_reminders_minutes">%1$s Min.</string>
-    <string name="tv_reminders_notifications_off">Benachrichtigungen für Televisor sind auf diesem Fernseher ausgeschaltet, deshalb kommen keine Erinnerungen.</string>
+    <string name="tv_reminders_notifications_off">Benachrichtigungen für Televisor sind auf diesem Fernseher ausgeschaltet: Erinnerungen kommen nur, solange Televisor geöffnet ist.</string>
     <string name="tv_reminders_open_notifications">Benachrichtigungen einstellen</string>
     <string name="tv_reminders_not_exact">Ohne die Erlaubnis für „Wecker und Erinnerungen“ kommen Erinnerungen bis zu zehn Minuten früher.</string>
     <string name="tv_reminders_allow_exact">Erlaubnis erteilen</string>
+    <string name="tv_banner">Erinnerung</string>
+    <string name="tv_banner_tv">%1$s–%2$s · %3$s</string>
+    <string name="tv_banner_mediathek">Jetzt wohl in der Mediathek</string>
 </resources>

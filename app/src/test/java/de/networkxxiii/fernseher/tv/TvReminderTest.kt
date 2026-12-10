@@ -7,6 +7,8 @@ import android.os.Looper
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import de.networkxxiii.fernseher.core.data.Reminder
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -76,6 +78,38 @@ class TvReminderTest {
         compose.onNodeWithTag(TvTags.reminder(10)).assertIsSelected()
         compose.onNodeWithTag(TvTags.reminder(0)).assertIsNotSelected()
         compose.onRoot().captureRoboImage("src/test/screenshots/tv-reminders.png", roborazziOptions = options)
+    }
+}
+
+/** A reminder that comes while the TV app is on screen shows as a banner; picks are marked on Now. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvReminderBannerTest {
+    @get:Rule(order = 0)
+    val data = TestDataRule(TestFixtures.WITH_PROGRAMME)
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<TvActivity>()
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun aReminderShowsAsABannerWithoutTakingTheFocus() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        // The first Now row's next programme is picked: marked like in the guide.
+        FernseherData.get(app).planner.setPicked(2, true)
+        compose.waitForIdle()
+        compose.onNodeWithTag(TvTags.nowRow("das-erste")).assertTextContains("✓ Nachrichten am Mittag", substring = true)
+        compose.onNodeWithTag(TvTags.nowRow("das-erste")).assertIsFocused()
+        val start = TestDataRule.NOW.plusSeconds(15 * 60)
+        TvHost.due.tryEmit(Reminder(2, 2, "Nachrichten am Mittag", "", "Das Erste", start, start.plusSeconds(45 * 60), start.minusSeconds(600)))
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(TvTags.BANNER)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag(TvTags.BANNER, useUnmergedTree = false).assertTextContains("13:15–14:00 · Das Erste", substring = true)
+        compose.onNodeWithTag(TvTags.nowRow("das-erste")).assertIsFocused()
+        compose.onRoot().captureRoboImage("src/test/screenshots/tv-banner.png", roborazziOptions = options)
+        // It goes by itself after a while.
+        compose.mainClock.advanceTimeBy(BANNER_MS + 1_000)
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodes(hasTestTag(TvTags.BANNER)).fetchSemanticsNodes().size)
     }
 }
 

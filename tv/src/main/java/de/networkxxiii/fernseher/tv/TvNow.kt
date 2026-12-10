@@ -79,6 +79,10 @@ class TvNowViewModel(app: Application) : AndroidViewModel(app) {
 
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
+    /** Ids of the picked programmes: marked in the rows. */
+    val picked: StateFlow<Set<Long>> =
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val programmes: StateFlow<List<Programme>?> = window
         .flatMapLatest { from -> data.guide.programmes(from, from.plus(WINDOW)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -111,13 +115,14 @@ fun TvNowScreen(
     val lineup by vm.lineup.collectAsStateWithLifecycle()
     val programmes by vm.programmes.collectAsStateWithLifecycle()
     val hidden by vm.hidden.collectAsStateWithLifecycle()
+    val picked by vm.picked.collectAsStateWithLifecycle()
     val lang = tvLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     val rows = remember(lineup, programmes, now, hidden) {
         lineup?.let { l -> programmes?.let { nowAndNext(l, it, now, hidden) } }
     }
-    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, returnTo, takeFocus, onFocused, onProgramme)
+    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, returnTo, takeFocus, onFocused, onProgramme, picked)
 }
 
 /** For every channel of the line-up, what runs now (with the red lamp) and what follows; one row per channel. */
@@ -132,6 +137,7 @@ fun TvNowContent(
     takeFocus: Boolean = true,
     onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
+    picked: Set<Long> = emptySet(),
 ) {
     val first = remember { FocusRequester() }
     // The row a programme page was opened from takes the focus back; at the start, the first row.
@@ -153,7 +159,7 @@ fun TvNowContent(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     itemsIndexed(rows, key = { _, r -> r.channel.key }) { i, row ->
-                        TvNowRow(row, genres, now, if (i == focusAt) Modifier.focusRequester(first) else Modifier, onProgramme)
+                        TvNowRow(row, genres, now, picked, if (i == focusAt) Modifier.focusRequester(first) else Modifier, onProgramme)
                     }
                 }
                 LaunchedEffect(Unit) {
@@ -172,10 +178,13 @@ private fun TvNowRow(
     row: NowAndNext,
     genres: Map<String, Genre>,
     now: Instant,
+    picked: Set<Long>,
     modifier: Modifier,
     onProgramme: (Long) -> Unit,
 ) {
     val current = row.current
+    // Picked programmes carry the check mark, as in the guide.
+    fun mark(p: Programme) = if (p.id in picked) "✓ " + p.title else p.title
     val genre = current?.genre?.let { genres[it] }
     val edge = genre?.colour?.let(GenreColors::colorFromHex)
     val target = (current ?: row.next)?.id
@@ -221,7 +230,7 @@ private fun TvNowRow(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         OnAirLamp()
                         Text(
-                            current.title,
+                            mark(current),
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, fontSize = 20.sp),
                             color = StationColors.Text,
                             maxLines = 1,
@@ -242,7 +251,7 @@ private fun TvNowRow(
                         Text(Formats.hm(next.start), style = TimeText, color = StationColors.TextMuted)
                     }
                     Text(
-                        next.title,
+                        mark(next),
                         style = MaterialTheme.typography.bodyMedium,
                         color = StationColors.TextMuted,
                         maxLines = 1,

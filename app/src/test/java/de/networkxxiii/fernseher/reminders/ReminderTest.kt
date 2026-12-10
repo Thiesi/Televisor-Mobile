@@ -82,16 +82,36 @@ class ReminderTest {
     fun exactAlarmsWhenAllowedAndAWindowOtherwise() {
         ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val alarms = ReminderAlarms(app)
-        alarms.replace(listOf(reminder(1, "20:05")))
+        alarms.replace(listOf(reminder(1, "20:05")), TestFixtures.at("19:00"))
         val exact = alarmManager.scheduledAlarms.single()
         assertEquals(TestFixtures.at("20:05").toEpochMilli(), exact.triggerAtTime)
 
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
-        alarms.replace(listOf(reminder(2, "21:00")))
+        alarms.replace(listOf(reminder(2, "21:00")), TestFixtures.at("19:00"))
         // The first is cancelled; the second comes in the ten minutes before its time, never later.
         val window = alarmManager.scheduledAlarms.single()
         assertEquals(TestFixtures.at("21:00").toEpochMilli() - ReminderAlarms.WINDOW_MS, window.triggerAtTime)
         assertEquals(listOf(2L), alarms.scheduled().map { it.pick })
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun insideItsWindowAReminderComesAtOnceNotLate() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val alarms = ReminderAlarms(app)
+        val r = reminder(1, "20:05")
+        // Set again three minutes before its time (an app start, a sync): a window starting now could end
+        // seven minutes late; it is due anyway, so it comes now.
+        val now = TestFixtures.at("20:02")
+        alarms.replace(listOf(r), now)
+        assertTrue(alarmManager.scheduledAlarms.isEmpty())
+        val sent = shadowOf(app).broadcastIntents.filter { it.action == ReminderAlarms.ACTION }
+        assertEquals(1, sent.size)
+        assertEquals(r, Reminder.fromJson(sent.single().getStringExtra(ReminderAlarms.EXTRA)!!))
+        // Set again a minute later: not a second time.
+        alarms.replace(listOf(r), now.plusSeconds(60))
+        assertEquals(1, shadowOf(app).broadcastIntents.count { it.action == ReminderAlarms.ACTION })
+        assertTrue(alarmManager.scheduledAlarms.isEmpty())
     }
 
     @Test

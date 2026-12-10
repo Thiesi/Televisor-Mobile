@@ -11,6 +11,19 @@ import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import de.networkxxiii.fernseher.core.data.Formats
+import de.networkxxiii.fernseher.core.data.Reminder
+import de.networkxxiii.fernseher.core.ui.MonoSmall
+import de.networkxxiii.fernseher.core.ui.TimeText
+import de.networkxxiii.fernseher.core.ui.uppercaseForUi
+import de.networkxxiii.fernseher.core.ui.genreEdge
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -141,5 +154,37 @@ private fun start(context: Context, intent: Intent) {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         // No such settings page on this TV.
+    }
+}
+
+/** A reminder that came while the TV app is on screen: what, when and where, for [BANNER_MS]. */
+@Composable
+fun TvReminderBanner(r: Reminder, modifier: Modifier = Modifier) {
+    val text = when {
+        r.kind == Reminder.Kind.Mediathek -> stringResource(R.string.tv_banner_mediathek)
+        r.channel.isEmpty() -> "${Formats.hm(r.start)}–${Formats.hm(r.end)}"
+        else -> stringResource(R.string.tv_banner_tv, Formats.hm(r.start), Formats.hm(r.end), r.channel)
+    }
+    val label = stringResource(R.string.tv_banner)
+    Column(
+        modifier
+            .width(460.dp)
+            .background(StationColors.Panel)
+            .border(1.dp, StationColors.Line)
+            .genreEdge(StationColors.Steel)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .testTag(TvTags.BANNER),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label.uppercaseForUi(), style = MonoSmall, color = StationColors.Steel)
+        Text(
+            r.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = StationColors.Text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(text, style = TimeText, color = StationColors.TextMuted)
     }
 }

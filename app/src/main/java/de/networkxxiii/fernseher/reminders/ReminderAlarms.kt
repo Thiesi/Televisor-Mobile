@@ -31,8 +31,8 @@ class ReminderAlarms(private val context: Context) {
         val due = list.filter { key(it) !in shown }
         val keep = due.map { it.pick }.toSet()
         scheduled().filter { it.pick !in keep }.forEach(::cancel)
-        due.forEach(::set)
         prefs.edit { putString(KEY, Reminder.listToJson(due)) }
+        due.forEach { set(it, now) }
     }
 
     /** Notes that [r] came, so setting the reminders again doesn't bring it twice. */
@@ -70,7 +70,7 @@ class ReminderAlarms(private val context: Context) {
         prefs.edit { putString(SNOOZED, Reminder.listToJson(snoozed().filter { it.pick != pick })) }
     }
 
-    private fun set(r: Reminder) {
+    private fun set(r: Reminder, now: Instant) {
         val at = r.at.toEpochMilli()
         val pending = pending(r, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
         if (exactAllowed(context)) {
@@ -80,6 +80,14 @@ class ReminderAlarms(private val context: Context) {
             } catch (_: SecurityException) {
                 // Taken away a moment ago: fall back to the window.
             }
+        }
+        if (at - WINDOW_MS <= now.toEpochMilli()) {
+            // Already inside its window: the system would start the window now and could bring it up
+            // to ten minutes late. It may come early, so it comes now (once: noted as shown).
+            pending.cancel()
+            shown(r, now)
+            context.sendBroadcast(intent(context, r))
+            return
         }
         alarms.setWindow(AlarmManager.RTC_WAKEUP, at - WINDOW_MS, WINDOW_MS, pending)
     }

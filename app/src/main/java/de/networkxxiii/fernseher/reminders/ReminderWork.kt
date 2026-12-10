@@ -64,9 +64,10 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 val airings = expected.mapNotNull { a ->
                     data.guide.programme(a.event)?.let { a.event to Airing(it.start, it.end, it.channel) }
                 }.toMap()
-                val list = Reminders.of(current.plan.result, minutes, data.clock.instant(), airings)
+                val now = data.clock.instant()
+                val list = Reminders.of(current.plan.result, minutes, now, airings)
                     .map { it.copy(channel = names[it.channel] ?: it.channel) }
-                alarms.replace(list)
+                alarms.replace(list, now)
                 Result.success()
             }
         }
@@ -115,7 +116,10 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ReminderAlarms.ACTION -> {
                 if (intent.data?.scheme == ReminderAlarms.SNOOZE_SCHEME) alarms.snoozeCame(reminder.pick) else alarms.shown(reminder)
-                ReminderNotifications.show(context, reminder, Instant.now())
+                val now = Instant.now()
+                ReminderNotifications.show(context, reminder, now)
+                // The TV app, if it is on screen, shows it as a banner (TVs don't show the notification).
+                if (reminder.current(now)) de.networkxxiii.fernseher.tv.TvHost.due.tryEmit(reminder)
             }
             ReminderAlarms.SNOOZE -> {
                 NotificationManagerCompat.from(context).cancel(ReminderNotifications.id(reminder.pick))

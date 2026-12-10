@@ -37,6 +37,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import de.networkxxiii.fernseher.core.data.Reminder
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -83,6 +87,7 @@ object TvTags {
     const val PAIR_PROBLEM = "tv_pair_problem"
     const val SIGNED_IN = "tv_signed_in"
     const val SIGN_OUT = "tv_sign_out"
+    const val BANNER = "tv_banner"
     const val REMINDERS = "tv_reminders"
     const val REMINDERS_OFF = "tv_reminders_off"
     const val REMINDERS_NOT_EXACT = "tv_reminders_not_exact"
@@ -180,36 +185,55 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
             onRequest()
         }
     }
-    val page = opened
-    if (page != null) {
-        BackHandler { opened = null }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(StationColors.Background)
-                .padding(horizontal = 48.dp, vertical = 27.dp),
-        ) {
-            TvProgrammeScreen(page, now)
-        }
-        return
+    // A reminder that comes while the TV app is on screen shows as a banner for a while (TVs don't
+    // show other apps' notifications); it takes no focus, so the remote carries on undisturbed.
+    var banner by remember { mutableStateOf<Reminder?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { TvHost.due.collect { banner = it } }
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(StationColors.Background)
-            .padding(horizontal = 48.dp, vertical = 27.dp)
-            .testTag(TvTags.APP),
-    ) {
-        TvTopBar(tab, now, tabFocus) { tab = it }
-        Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
-            when (tab) {
-                TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)), returnTo, !started, restored, open)
-                TvTab.Guide -> TvGuideScreen(now, Modifier.testTag(TvTags.screen(TvTab.Guide)), returnTo, restored, open)
-                TvTab.Settings -> TvSettingsScreen(status, now, vm::refresh, Modifier.testTag(TvTags.screen(TvTab.Settings)))
+    LaunchedEffect(banner) {
+        if (banner != null) {
+            delay(BANNER_MS)
+            banner = null
+        }
+    }
+    val page = opened
+    Box(Modifier.fillMaxSize()) {
+        if (page != null) {
+            BackHandler { opened = null }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(StationColors.Background)
+                    .padding(horizontal = 48.dp, vertical = 27.dp),
+            ) {
+                TvProgrammeScreen(page, now)
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(StationColors.Background)
+                    .padding(horizontal = 48.dp, vertical = 27.dp)
+                    .testTag(TvTags.APP),
+            ) {
+                TvTopBar(tab, now, tabFocus) { tab = it }
+                Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
+                    when (tab) {
+                        TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)), returnTo, !started, restored, open)
+                        TvTab.Guide -> TvGuideScreen(now, Modifier.testTag(TvTags.screen(TvTab.Guide)), returnTo, restored, open)
+                        TvTab.Settings -> TvSettingsScreen(status, now, vm::refresh, Modifier.testTag(TvTags.screen(TvTab.Settings)))
+                    }
+                }
             }
         }
+        banner?.let { TvReminderBanner(it, Modifier.align(Alignment.BottomEnd).padding(horizontal = 48.dp, vertical = 27.dp)) }
     }
 }
+
+/** How long a reminder's banner stays. */
+const val BANNER_MS = 20_000L
 
 @Composable
 private fun TvTopBar(tab: TvTab, now: Instant, focus: Map<TvTab, FocusRequester>, onTab: (TvTab) -> Unit) {

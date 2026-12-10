@@ -73,11 +73,14 @@
     <string name="tv_pair_busy">Too many sign-in attempts. Please try again in a few minutes.</string>
     <string name="tv_pair_failed">The sign-in didn’t work just now. Please try again later.</string>
     <string name="tv_reminders">Reminders</string>
-    <string name="tv_reminders_note">A notification comes up on the TV before each picked programme the plan shows on TV. How long before the start:</string>
+    <string name="tv_reminders_note">Before each picked programme the plan shows on TV, Televisor reminds you: as a banner while the app is open, and as a notification where the TV shows one. How long before the start:</string>
     <string name="tv_reminders_off">Off</string>
     <string name="tv_reminders_minutes">%1$s min</string>
-    <string name="tv_reminders_notifications_off">Notifications for Televisor are turned off on this TV, so no reminders come.</string>
+    <string name="tv_reminders_notifications_off">Notifications for Televisor are turned off on this TV: reminders only come while Televisor is open.</string>
     <string name="tv_reminders_open_notifications">Notification settings</string>
     <string name="tv_reminders_not_exact">Without the “Alarms &amp; reminders” permission, reminders come up to ten minutes early.</string>
     <string name="tv_reminders_allow_exact">Allow</string>
+    <string name="tv_banner">Reminder</string>
+    <string name="tv_banner_tv">%1$s–%2$s · %3$s</string>
+    <string name="tv_banner_mediathek">Probably in the Mediathek now</string>
 </resources>
