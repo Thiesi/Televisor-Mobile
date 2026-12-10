@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import de.networkxxiii.fernseher.core.data.Reminder
 import androidx.compose.ui.test.assertTextContains
@@ -78,6 +79,22 @@ class TvReminderTest {
         compose.onNodeWithTag(TvTags.reminder(10)).assertIsSelected()
         compose.onNodeWithTag(TvTags.reminder(0)).assertIsNotSelected()
         compose.onRoot().captureRoboImage("src/test/screenshots/tv-reminders.png", roborazziOptions = options)
+    }
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun theRemoteReachesTheEndOfTheSettings() {
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(TvTags.reminder(0)).assertIsFocused()
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(TvTags.SYNC).assertIsFocused()
+        // The version line is the last thing on the page: focusable, so the page scrolls down to it.
+        press(Key.DirectionDown)
+        compose.onNodeWithTag(TvTags.ABOUT).assertIsFocused().assertIsDisplayed()
     }
 }
 

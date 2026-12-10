@@ -2,6 +2,10 @@ package de.networkxxiii.fernseher.tv
 
 import android.app.Application
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -136,6 +140,8 @@ fun TvGuideScreen(
     returnTo: Long? = null,
     onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
+    scroll: ScrollState = rememberScrollState(),
     vm: TvGuideViewModel = viewModel(),
 ) {
     LaunchedEffect(now) { vm.follow(now) }
@@ -152,7 +158,7 @@ fun TvGuideScreen(
     val days = remember(stored, today) { (listOf(today) + stored.filter { it > today }).distinct().take(8) }
     Column(modifier.fillMaxSize()) {
         TvDayRow(days, day, today, lang) { vm.show(it, now) }
-        TvGuideGrid(day, channels, genres.associateBy { it.code }, hidden, picked, now, returnTo, onFocused, onProgramme)
+        TvGuideGrid(day, channels, genres.associateBy { it.code }, hidden, picked, now, returnTo, onFocused, onProgramme, list, scroll)
     }
 }
 
@@ -215,11 +221,12 @@ private fun TvGuideGrid(
     returnTo: Long?,
     onFocused: () -> Unit,
     onProgramme: (Long) -> Unit,
+    list: LazyListState,
+    scroll: ScrollState,
 ) {
     val start = BroadcastDay.start(day)
     val end = BroadcastDay.end(day)
     val width = MINUTE * Duration.between(start, end).toMinutes().toInt()
-    val scroll = rememberScrollState()
     val density = LocalDensity.current
     val focus = remember(day) { FocusRequester() }
     // Where the focus starts: the programme the page was opened from, or what runs now on the first channel.
@@ -253,19 +260,31 @@ private fun TvGuideGrid(
             channels == null -> Text(stringResource(R.string.tv_guide_loading), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted)
             channels.all { it.programmes.isEmpty() } -> Text(stringResource(R.string.tv_guide_empty), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted)
             // Entering the grid from above lands on what runs now on the first channel (or where it was).
-            else -> LazyColumn(Modifier.fillMaxSize().focusRestorer(focus).testTag(TvTags.GUIDE)) {
+            else -> LazyColumn(Modifier.fillMaxSize().focusRestorer(focus).testTag(TvTags.GUIDE), state = list) {
                 items(channels, key = { it.channel.key }) { row ->
                     TvGuideRow(row, start, end, width, scroll, genres, hidden, picked, now, target?.id, focus, onProgramme)
                 }
             }
         }
     }
+    // The grid is placed once per day (and on each return from a programme page), not again when the
+    // target falls back to "now" afterwards or a sync changes the first channel: the focus would stay
+    // on a cell scrolled out of view.
+    var placed by remember(day) { mutableStateOf(false) }
     LaunchedEffect(target) {
         val t = target ?: return@LaunchedEffect
-        // Half an hour before the programme (or now) at the left edge; the focus only when its page closed.
-        val from = maxOf(t.start, start).minus(Duration.ofMinutes(30))
-        with(density) { scroll.scrollTo((MINUTE * Duration.between(start, maxOf(from, start)).toMinutes().toInt()).roundToPx()) }
-        if (returnTo != null && t.id == returnTo) {
+        val back = returnTo != null
+        if (back || !placed) {
+            // Half an hour before the programme (or now) at the left edge.
+            val from = maxOf(t.start, start).minus(Duration.ofMinutes(30))
+            with(density) { scroll.scrollTo((MINUTE * Duration.between(start, maxOf(from, start)).toMinutes().toInt()).roundToPx()) }
+            placed = true
+        }
+        if (back) {
+            // Back from a programme page: its cell (or, if it is no longer in this day, what runs now)
+            // into view and focused.
+            val row = channels?.indexOfFirst { c -> c.programmes.any { it.id == t.id } } ?: -1
+            if (row >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == row }) list.scrollToItem(row)
             runCatching { focus.requestFocus() }
             onFocused()
         }

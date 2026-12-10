@@ -61,6 +61,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -95,12 +96,19 @@ class TvProgrammeViewModel(app: Application) : AndroidViewModel(app) {
     val picked: StateFlow<Set<Long>> =
         data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    private var loading: Job? = null
+
+    /**
+     * Shows [programme]: from the cache at once, then the details from Televisor. A load still under
+     * way for another programme is dropped; one that failed (offline) is tried again on reopening.
+     */
     fun open(programme: Long) {
-        if (id.value == programme) return
+        if (id.value == programme && _details.value != TvDetails.Missing) return
+        loading?.cancel()
         id.value = programme
         _cached.value = null
         _details.value = TvDetails.Loading
-        viewModelScope.launch {
+        loading = viewModelScope.launch {
             _cached.value = data.guide.programme(programme)
             _details.value = try {
                 TvDetails.Loaded(data.api.event(programme))

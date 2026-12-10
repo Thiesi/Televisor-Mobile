@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,6 +39,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.getBoundsInRoot
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -48,6 +51,7 @@ private const val TV = "w960dp-h540dp-land-television-mdpi"
 /** Programme ids in TestFixtures, in the order listed there. */
 private const val MITTAGSMAGAZIN = 1L
 private const val FERNSEHFILM = 3L
+private const val KULTURMAGAZIN = 7L
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -92,6 +96,27 @@ class TvGuideTest {
         Espresso.pressBack()
         compose.waitForIdle()
         node(TvTags.cell(FERNSEHFILM)).assertIsFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "de-$TV")
+    fun backFromALaterProgrammeKeepsItsCellInView() {
+        toGuide()
+        // Down to arte, right to the next programme, down to 3sat's 14:00 programme (beyond now's view).
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        node(TvTags.cell(KULTURMAGAZIN)).assertIsFocused()
+        press(Key.DirectionCenter)
+        node(TvTags.PROGRAMME).assertIsDisplayed()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        // The grid stays at the programme (half an hour before it at the left edge) and isn't scrolled back
+        // to now afterwards: then a cell far from now would be out of view while it has the focus.
+        val cell = node(TvTags.cell(KULTURMAGAZIN)).assertIsFocused()
+        assertEquals(cell.getUnclippedBoundsInRoot().right, cell.getBoundsInRoot().right)
+        node(TvTags.cell(MITTAGSMAGAZIN)).assertIsNotDisplayed()
     }
 
     @Test

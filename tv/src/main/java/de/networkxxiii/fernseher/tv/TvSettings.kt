@@ -2,6 +2,14 @@ package de.networkxxiii.fernseher.tv
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -63,11 +71,19 @@ fun TvSettingsScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, m
             modifier = Modifier.testTag(TvTags.SYNC),
         )
         TvSectionHeading(stringResource(R.string.tv_settings_about), Modifier.padding(top = 16.dp))
+        // Focusable, so the remote can scroll down to it (it is the last thing on the page).
+        var about by remember { mutableStateOf(false) }
         Text(
             stringResource(R.string.tv_settings_version, appVersion()),
             style = MaterialTheme.typography.bodyLarge,
             color = StationColors.TextMuted,
-            modifier = Modifier.width(720.dp),
+            modifier = Modifier
+                .width(720.dp)
+                .onFocusChanged { about = it.isFocused }
+                .focusable()
+                .border(if (about) 3.dp else 0.dp, if (about) StationColors.Steel else Color.Transparent)
+                .padding(8.dp)
+                .testTag(TvTags.ABOUT),
         )
     }
 }

@@ -47,7 +47,7 @@ class TvPairingTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 paths += request.url.encodedPath
                 return when (request.url.encodedPath) {
-                    "/api/v1/pair/start" -> MockResponse.Builder().code(201).body(START).build()
+                    "/api/v1/pair/start" -> MockResponse.Builder().code(201).body(start).build()
                     "/api/v1/pair/poll" -> if (confirmed) MockResponse.Builder().code(200).body(TOKEN).build()
                         else MockResponse.Builder().code(202).body("""{"status":"pending"}""").build()
                     // The sync after signing in: the account as the token answer said.
@@ -60,6 +60,7 @@ class TvPairingTest {
     }
     private val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile private var confirmed = false
+    @Volatile private var start = START
 
     private val data = TestDataRule(TestFixtures.WITH_PROGRAMME) { server.url("/api/v1/") }
     private val composeRule = createAndroidComposeRule<TvActivity>()
@@ -109,6 +110,22 @@ class TvPairingTest {
         // Focus moved on to the account's button instead of being lost with the code.
         composeRule.onNodeWithTag(TvTags.SIGN_OUT).assertIsFocused()
         assertEquals(1, paths.count { it == "/api/v1/pair/start" })
+    }
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h540dp-land-television-mdpi")
+    fun aWrongClockOnTheTvDoesNotEndThePairing() {
+        // The server's expiry is an hour before the TV's (wrong) clock: only the server says when it expired.
+        start = START.replace("2026-12-09T12:10:00Z", "2026-12-09T11:10:00Z")
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        composeRule.waitUntil(5_000) { runCatching { composeRule.onNodeWithTag(TvTags.PAIR_CODE).assertExists() }.isSuccess }
+        confirmed = true
+        pass(2)
+        composeRule.waitUntil(5_000) { runCatching { composeRule.onNodeWithTag(TvTags.SIGNED_IN).assertExists() }.isSuccess }
     }
 
     @Test

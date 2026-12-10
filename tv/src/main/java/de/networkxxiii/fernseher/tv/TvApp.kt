@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -88,6 +90,7 @@ object TvTags {
     const val SIGNED_IN = "tv_signed_in"
     const val SIGN_OUT = "tv_sign_out"
     const val BANNER = "tv_banner"
+    const val ABOUT = "tv_about"
     const val REMINDERS = "tv_reminders"
     const val REMINDERS_OFF = "tv_reminders_off"
     const val REMINDERS_NOT_EXACT = "tv_reminders_not_exact"
@@ -163,7 +166,12 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
     // remote leads, and a screen takes it back only when its programme page closes.
     var started by rememberSaveable { mutableStateOf(false) }
     val restored = { returnTo = null; started = true }
+    var focusTab by remember { mutableStateOf(false) }
     val tabFocus = remember { TvTab.entries.associateWith { FocusRequester() } }
+    // Kept while a programme page is open over the sections, so Back finds the rows where they were.
+    val nowList = rememberLazyListState()
+    val guideList = rememberLazyListState()
+    val guideScroll = rememberScrollState()
     LifecycleResumeEffect(Unit) {
         vm.syncIfDue()
         onPauseOrDispose { }
@@ -180,7 +188,8 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
     // A reminder asked for its programme: opened over whatever is shown; Back leads to the sections.
     LaunchedEffect(request) {
         if (request != null) {
-            returnTo = null
+            // Closing it, the focus goes to its row or cell if the screen shows it, else to the screen's start.
+            returnTo = request
             opened = request
             onRequest()
         }
@@ -201,7 +210,14 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
     val page = opened
     Box(Modifier.fillMaxSize()) {
         if (page != null) {
-            BackHandler { opened = null }
+            BackHandler {
+                opened = null
+                // Settings shows no programmes (a reminder opened this page over them): back to its tab.
+                if (tab == TvTab.Settings) {
+                    returnTo = null
+                    focusTab = true
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
@@ -219,10 +235,16 @@ fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = v
                     .testTag(TvTags.APP),
             ) {
                 TvTopBar(tab, now, tabFocus) { tab = it }
+                LaunchedEffect(focusTab) {
+                    if (focusTab) {
+                        runCatching { tabFocus.getValue(tab).requestFocus() }
+                        focusTab = false
+                    }
+                }
                 Box(Modifier.fillMaxWidth().weight(1f).padding(top = 16.dp)) {
                     when (tab) {
-                        TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)), returnTo, !started, restored, open)
-                        TvTab.Guide -> TvGuideScreen(now, Modifier.testTag(TvTags.screen(TvTab.Guide)), returnTo, restored, open)
+                        TvTab.Now -> TvNowScreen(status, now, Modifier.testTag(TvTags.screen(TvTab.Now)), returnTo, !started, restored, open, nowList)
+                        TvTab.Guide -> TvGuideScreen(now, Modifier.testTag(TvTags.screen(TvTab.Guide)), returnTo, restored, open, guideList, guideScroll)
                         TvTab.Settings -> TvSettingsScreen(status, now, vm::refresh, Modifier.testTag(TvTags.screen(TvTab.Settings)))
                     }
                 }

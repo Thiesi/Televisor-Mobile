@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -109,6 +111,7 @@ fun TvNowScreen(
     takeFocus: Boolean = true,
     onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
     vm: TvNowViewModel = viewModel(),
 ) {
     LaunchedEffect(now) { vm.follow(now) }
@@ -122,7 +125,7 @@ fun TvNowScreen(
     val rows = remember(lineup, programmes, now, hidden) {
         lineup?.let { l -> programmes?.let { nowAndNext(l, it, now, hidden) } }
     }
-    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, returnTo, takeFocus, onFocused, onProgramme, picked)
+    TvNowContent(rows, genres.associateBy { it.code }, status, now, modifier, returnTo, takeFocus, onFocused, onProgramme, picked, list)
 }
 
 /** For every channel of the line-up, what runs now (with the red lamp) and what follows; one row per channel. */
@@ -138,9 +141,11 @@ fun TvNowContent(
     onFocused: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
     picked: Set<Long> = emptySet(),
+    list: LazyListState = rememberLazyListState(),
 ) {
     val first = remember { FocusRequester() }
-    // The row a programme page was opened from takes the focus back; at the start, the first row.
+    // The row a programme page was opened from takes the focus back (the first row if that programme
+    // has ended meanwhile); at the start, the first row.
     val back = rows?.indexOfFirst { r -> returnTo != null && (r.current?.id == returnTo || r.next?.id == returnTo) }?.takeIf { it >= 0 }
     val focusAt = back ?: 0
     Column(modifier.fillMaxSize()) {
@@ -155,6 +160,7 @@ fun TvNowContent(
             else -> {
                 LazyColumn(
                     Modifier.fillMaxSize().focusRestorer(first).testTag(TvTags.NOW_LIST),
+                    state = list,
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -163,7 +169,8 @@ fun TvNowContent(
                     }
                 }
                 LaunchedEffect(Unit) {
-                    if (takeFocus || back != null) {
+                    if (takeFocus || returnTo != null) {
+                        if (list.layoutInfo.visibleItemsInfo.none { it.index == focusAt }) list.scrollToItem(focusAt)
                         runCatching { first.requestFocus() }
                         onFocused()
                     }

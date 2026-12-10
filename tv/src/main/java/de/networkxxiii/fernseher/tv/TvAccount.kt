@@ -56,6 +56,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import androidx.activity.compose.LocalActivity
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 
 /** Where pairing this TV stands. */
 sealed interface TvPairing {
@@ -98,15 +101,16 @@ class TvAccountViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             _pairing.value = TvPairing.Showing(pairing)
-            // The server asks for its interval between polls (and refuses faster ones); at most until the code expires.
+            // The server asks for its interval between polls (and refuses faster ones). It also says when the
+            // code has expired; the TV's own clock may be wrong, so it only bounds the polls by their count.
             val every = Duration.ofSeconds(pairing.interval.coerceAtLeast(1).toLong())
-            while (true) {
+            val most = MAX_PAIRING.toMillis() / every.toMillis() + 1
+            for (i in 0 until most) {
                 delay(every.toMillis())
-                if (!data.clock.instant().isBefore(pairing.expiresAt)) {
-                    _pairing.value = TvPairing.Problem(R.string.tv_pair_expired)
-                    return@launch
-                }
-                when (val outcome = data.account.pairPoll(pairing, language)) {
+                // A poll under way finishes even if the pairing is left meanwhile: the server hands the
+                // token out only once, and it must be kept (or given back), never dropped.
+                val outcome = withContext(NonCancellable) { data.account.pairPoll(pairing, language) }
+                when (outcome) {
                     PairOutcome.Pending, PairOutcome.Offline -> continue
                     PairOutcome.SignedIn -> {
                         _pairing.value = TvPairing.Idle
@@ -122,6 +126,7 @@ class TvAccountViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
+            _pairing.value = TvPairing.Problem(R.string.tv_pair_expired)
         }
     }
 
@@ -133,6 +138,11 @@ class TvAccountViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() = data.signOut()
+
+    private companion object {
+        /** Codes are valid for ten minutes; a little longer covers a slow clock on either side. */
+        val MAX_PAIRING: Duration = Duration.ofMinutes(11)
+    }
 }
 
 /** The account in the TV's settings: who is signed in, or signing this TV in by code. */
@@ -141,8 +151,10 @@ fun TvAccountSection(vm: TvAccountViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()
     val lang = tvLanguage()
-    // Leaving the settings ends a pairing under way.
-    DisposableEffect(Unit) { onDispose { vm.cancel() } }
+    // Leaving the settings ends a pairing under way; a configuration change (a remote or keyboard
+    // connecting) does not, the code may be half typed on the phone.
+    val activity = LocalActivity.current
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) vm.cancel() } }
     // The focused button goes away as the section changes (signed in, cancelled, a problem): once the
     // person has acted here, focus moves to the section's main button rather than being lost.
     val primary = remember { FocusRequester() }
@@ -182,7 +194,11 @@ private fun TvPairingPanel(pairing: TvPairing, primary: FocusRequester, onStart:
             Text(stringResource(R.string.tv_account_lead), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted, modifier = Modifier.width(720.dp))
             TvButton(stringResource(R.string.tv_account_pair), onClick = onStart, modifier = Modifier.focusRequester(primary).testTag(TvTags.PAIR))
         }
-        TvPairing.Starting -> Text(stringResource(R.string.tv_pair_starting), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted)
+        TvPairing.Starting -> {
+            Text(stringResource(R.string.tv_pair_starting), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted)
+            // Something to hold the focus while the code is on its way (offline that can take a while).
+            TvButton(stringResource(R.string.tv_pair_cancel), onClick = onCancel, modifier = Modifier.focusRequester(primary).testTag(TvTags.PAIR_CANCEL))
+        }
         is TvPairing.Showing -> TvPairingCode(pairing.pairing, primary, onCancel)
         is TvPairing.Problem -> {
             Text(

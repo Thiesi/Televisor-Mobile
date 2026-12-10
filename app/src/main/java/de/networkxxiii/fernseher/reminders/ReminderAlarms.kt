@@ -37,8 +37,12 @@ class ReminderAlarms(private val context: Context) {
 
     /** Notes that [r] came, so setting the reminders again doesn't bring it twice. */
     fun shown(r: Reminder, now: Instant = Instant.now()) {
-        val keys = shown(now) + key(r)
-        prefs.edit { putStringSet(SHOWN, keys) }
+        // The worker (setting reminders inside their window) and the receiver both note reminders:
+        // one read-and-write at a time, so neither loses the other's.
+        synchronized(LOCK) {
+            val keys = shown(now) + key(r)
+            prefs.edit(commit = true) { putStringSet(SHOWN, keys) }
+        }
     }
 
     /** The reminders that came, as "pick@at"; those more than a day past are forgotten. */
@@ -129,6 +133,7 @@ class ReminderAlarms(private val context: Context) {
         private const val KEY = "set"
         private const val SHOWN = "shown"
         private const val SNOOZED = "snoozed"
+        private val LOCK = Any()
         const val SNOOZE_SCHEME = "snooze"
         const val ACTION = "de.networkxxiii.fernseher.action.REMINDER"
         const val SNOOZE = "de.networkxxiii.fernseher.action.REMINDER_LATER"
