@@ -110,6 +110,24 @@ class FernseherApi(
         send("POST", url("auth", "token"), ApiJson.encodeToString(ApiTokenRequest.serializer(), request), language = language)
             .let { fresh(it.decode(ApiTokenResult.serializer())) }
 
+    /** Starts pairing a TV: a code to confirm on the website, and the secret to collect the token with. */
+    suspend fun pairStart(request: ApiPairStartIn, language: String): ApiPairStart =
+        send("POST", url("pair", "start"), ApiJson.encodeToString(ApiPairStartIn.serializer(), request), language = language)
+            .let { fresh(it.decode(ApiPairStart.serializer())) }
+
+    /**
+     * Asks whether the pairing was confirmed: [PairPoll.Pending] (202) until then, the token once.
+     * Expired, declined, disabled and too-fast polls are [ApiException]s with their codes.
+     */
+    suspend fun pairPoll(poll: String, language: String): PairPoll {
+        val response = send("POST", url("pair", "poll"), ApiJson.encodeToString(ApiPairPollIn.serializer(), ApiPairPollIn(poll)), language = language)
+        if (response.code == 202) {
+            withContext(Dispatchers.IO) { response.close() }
+            return PairPoll.Pending
+        }
+        return PairPoll.Done(fresh(response.decode(ApiTokenResult.serializer())))
+    }
+
     /** The account's synced settings. */
     suspend fun me(token: String): ApiMe = fresh(send("GET", url("me"), null, token).decode(ApiMe.serializer()))
 

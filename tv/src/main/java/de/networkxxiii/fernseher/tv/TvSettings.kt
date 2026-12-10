@@ -35,7 +35,8 @@ fun TvSettingsScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, m
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TvSectionHeading(stringResource(R.string.tv_settings_data))
+        TvAccountSection()
+        TvSectionHeading(stringResource(R.string.tv_settings_data), Modifier.padding(top = 16.dp))
         Text(
             status?.epgUpdated?.let { stringResource(R.string.tv_settings_updated, Formats.moment(it, lang, now)) }
                 ?: stringResource(R.string.tv_settings_never),

@@ -54,4 +54,22 @@
         <item quantity="one">%1$d min</item>
         <item quantity="other">%1$d min</item>
     </plurals>
+    <string name="tv_account">Account</string>
+    <string name="tv_account_lead">With a NETWORK XXIII account, Televisor keeps your channels, hidden genres and picks in step with the website and your phone.</string>
+    <string name="tv_account_pair">Sign in this TV</string>
+    <string name="tv_account_signed_in">Signed in as %1$s</string>
+    <string name="tv_account_sign_out">Sign out</string>
+    <string name="tv_pair_how">On your phone or computer, open %1$s and enter this code. Or scan the QR code with your phone.</string>
+    <string name="tv_pair_code">Code: %1$s</string>
+    <string name="tv_pair_qr">QR code for the sign-in page</string>
+    <string name="tv_pair_until">Valid until %1$s</string>
+    <string name="tv_pair_waiting">Waiting for the confirmation on the website …</string>
+    <string name="tv_pair_starting">Requesting a code …</string>
+    <string name="tv_pair_cancel">Cancel</string>
+    <string name="tv_pair_again">New code</string>
+    <string name="tv_pair_expired">The code has expired. A new code is valid for ten minutes again.</string>
+    <string name="tv_pair_declined">The sign-in was declined on the website.</string>
+    <string name="tv_pair_offline">No connection to Televisor. Please check the TV’s internet connection.</string>
+    <string name="tv_pair_busy">Too many sign-in attempts. Please try again in a few minutes.</string>
+    <string name="tv_pair_failed">The sign-in didn’t work just now. Please try again later.</string>
 </resources>

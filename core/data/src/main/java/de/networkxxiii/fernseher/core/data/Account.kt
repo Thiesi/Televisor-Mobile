@@ -6,6 +6,10 @@ import android.security.keystore.KeyProperties
 import de.networkxxiii.fernseher.core.api.ApiDeviceSettings
 import de.networkxxiii.fernseher.core.api.ApiException
 import de.networkxxiii.fernseher.core.api.ApiMe
+import de.networkxxiii.fernseher.core.api.ApiPairStart
+import de.networkxxiii.fernseher.core.api.ApiPairStartIn
+import de.networkxxiii.fernseher.core.api.ApiTokenResult
+import de.networkxxiii.fernseher.core.api.PairPoll
 import de.networkxxiii.fernseher.core.api.ApiTokenRequest
 import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.io.IOException
@@ -247,22 +251,7 @@ class Account(
         if (clock.millis() - started.at >= PENDING_MS) return SignInProblem.Expired
         if (error != null || code.isNullOrEmpty()) return if (error == "access_denied") SignInProblem.Cancelled else SignInProblem.Server
         return try {
-            val result = api.token(ApiTokenRequest(code, started.verifier, started.nonce, device.take(60), deviceSettings()), language)
-            try {
-                vault.save(result.token)
-            } catch (e: GeneralSecurityException) {
-                return dropped(result.token)
-            } catch (e: ProviderException) {
-                return dropped(result.token)
-            }
-            generation++
-            val user = result.me.user.takeIf { it.name.isNotEmpty() || it.email.isNotEmpty() } ?: result.user
-            prefs?.change { putString(NAME, user.name).putString(EMAIL, user.email) }
-            // All on the main thread, without a pause: no sync runs between the token and the agreement.
-            agreed(result.me)
-            apply(result.me)
-            current.value = AccountState.SignedIn(user.name, user.email)
-            null
+            signedIn(api.token(ApiTokenRequest(code, started.verifier, started.nonce, device.take(60), deviceSettings()), language))
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
@@ -277,6 +266,59 @@ class Account(
         } catch (_: SerializationException) {
             SignInProblem.Server
         }
+    }
+
+    /** Keeps the token the server issued and takes over the account's settings; null when that worked. */
+    private suspend fun signedIn(result: ApiTokenResult): SignInProblem? {
+        try {
+            vault.save(result.token)
+        } catch (e: GeneralSecurityException) {
+            return dropped(result.token)
+        } catch (e: ProviderException) {
+            return dropped(result.token)
+        }
+        generation++
+        val user = result.me.user.takeIf { it.name.isNotEmpty() || it.email.isNotEmpty() } ?: result.user
+        prefs?.change { putString(NAME, user.name).putString(EMAIL, user.email) }
+        // All on the main thread, without a pause: no sync runs between the token and the agreement.
+        agreed(result.me)
+        apply(result.me)
+        current.value = AccountState.SignedIn(user.name, user.email)
+        return null
+    }
+
+    /**
+     * Starts pairing this TV (M6.3): the code to confirm on the website, with this device's settings
+     * for the first sign-in rules. Throws [IOException] (offline) and [ApiException] (rate limited).
+     */
+    suspend fun pairStart(device: String, language: String): ApiPairStart =
+        api.pairStart(ApiPairStartIn(device.take(60), deviceSettings()), language)
+
+    /**
+     * Asks once whether the pairing was confirmed. When it was, the TV is signed in exactly as after a
+     * sign-in on the phone (token kept, the account's settings taken over).
+     */
+    suspend fun pairPoll(pairing: ApiPairStart, language: String): PairOutcome = try {
+        when (val poll = api.pairPoll(pairing.poll, language)) {
+            PairPoll.Pending -> PairOutcome.Pending
+            is PairPoll.Done -> signedIn(poll.result)?.let { PairOutcome.Failed(it) } ?: PairOutcome.SignedIn
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        when (e.code) {
+            "slow_down" -> PairOutcome.Pending
+            "declined" -> PairOutcome.Declined
+            "expired" -> PairOutcome.Expired
+            "disabled" -> PairOutcome.Failed(SignInProblem.Disabled(e.text))
+            "no_access" -> PairOutcome.Failed(SignInProblem.NoAccess(e.text))
+            else -> PairOutcome.Failed(SignInProblem.Server)
+        }
+    } catch (_: IOException) {
+        // A dropped connection between two polls: the next one tries again.
+        PairOutcome.Offline
+    } catch (_: SerializationException) {
+        PairOutcome.Failed(SignInProblem.Server)
     }
 
     /**
@@ -373,6 +415,20 @@ class Account(
         fun genres(codes: Set<String>): String? =
             (FILTER_ORDER.filter { it in codes } + codes.filter { it !in FILTER_ORDER }.sorted()).joinToString(",").ifEmpty { null }
     }
+}
+
+/** What one pairing poll found. */
+sealed interface PairOutcome {
+    /** Not confirmed yet (or polled too soon): ask again after the interval. */
+    data object Pending : PairOutcome
+    data object SignedIn : PairOutcome
+    /** The person said no on the website. */
+    data object Declined : PairOutcome
+    /** The code ran out (10 minutes) or was used: a new one is needed. */
+    data object Expired : PairOutcome
+    /** No connection just now; the next poll tries again. */
+    data object Offline : PairOutcome
+    data class Failed(val problem: SignInProblem) : PairOutcome
 }
 
 /** Changes [this] in one write (core-ktx's `edit {}`, which this module doesn't depend on). */

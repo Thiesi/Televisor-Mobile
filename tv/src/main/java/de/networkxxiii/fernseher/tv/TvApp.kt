@@ -74,6 +74,13 @@ object TvTags {
     const val PICK = "tv_pick"
     const val NOTE = "tv_note"
     const val DESCRIPTION = "tv_description"
+    const val PAIR = "tv_pair"
+    const val PAIR_CODE = "tv_pair_code"
+    const val PAIR_QR = "tv_pair_qr"
+    const val PAIR_CANCEL = "tv_pair_cancel"
+    const val PAIR_PROBLEM = "tv_pair_problem"
+    const val SIGNED_IN = "tv_signed_in"
+    const val SIGN_OUT = "tv_sign_out"
 }
 
 /** The TV's sections, along the top as on every TV app; the remote's focus selects them. */

@@ -214,4 +214,43 @@ class FernseherApiTest {
         api.revoke("secret")
         assertEquals("DELETE", server.takeRequest().method)
     }
+
+    @Test
+    fun pairingStartsWithTheDeviceAndPollsUntilTheToken() = runTest {
+        server.enqueue(
+            MockResponse.Builder().code(201).body(
+                """{"code":"47DST7V5","poll":"${"a".repeat(43)}","url":"https://televisor.networkxxiii.de/pair?code=47DST7V5",
+                   "expires_at":"2026-12-09T20:10:00Z","interval":5}""",
+            ).build(),
+        )
+        val pairing = api.pairStart(ApiPairStartIn("Sony BRAVIA", ApiDeviceSettings(null, "news", null, null)), "de")
+        assertEquals(Instant.parse("2026-12-09T20:10:00Z"), pairing.expiresAt)
+        assertEquals(5, pairing.interval)
+        val start = server.takeRequest()
+        assertEquals("/api/v1/pair/start", start.url.encodedPath)
+        assertNull(start.headers["Authorization"])
+        assertEquals("""{"device":"Sony BRAVIA","device_settings":{"hidden_genres":"news"}}""", start.body?.utf8())
+
+        server.enqueue(MockResponse.Builder().code(202).body("""{"status":"pending"}""").build())
+        assertEquals(PairPoll.Pending, api.pairPoll(pairing.poll, "de"))
+        assertEquals("""{"poll":"${"a".repeat(43)}"}""", server.takeRequest().body?.utf8())
+        server.enqueue(MockResponse.Builder().code(200).body("""{"token":"t","user":{"name":"Ada","email":""}}""").build())
+        val done = api.pairPoll(pairing.poll, "de") as PairPoll.Done
+        assertEquals("t", done.result.token)
+    }
+
+    @Test
+    fun pairingRefusalsCarryTheirCodes() = runTest {
+        // The server answers a malformed request with 400 invalid_request (not FastAPI's 422).
+        for ((status, code) in listOf(400 to "invalid_request", 410 to "expired", 410 to "declined", 403 to "disabled", 429 to "slow_down")) {
+            server.enqueue(MockResponse.Builder().code(status).body("""{"error":{"status":$status,"message":"m","code":"$code"}}""").build())
+            try {
+                api.pairPoll("x", "en")
+                fail("expected $code")
+            } catch (e: ApiException) {
+                assertEquals(status, e.status)
+                assertEquals(code, e.code)
+            }
+        }
+    }
 }

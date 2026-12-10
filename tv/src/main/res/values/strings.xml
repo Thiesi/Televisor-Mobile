@@ -57,4 +57,22 @@
         <item quantity="one">%1$d Min.</item>
         <item quantity="other">%1$d Min.</item>
     </plurals>
+    <string name="tv_account">Konto</string>
+    <string name="tv_account_lead">Mit einem NETWORK-XXIII-Konto gleicht Televisor Senderauswahl, ausgeblendete Genres und Vormerkungen mit der Website und dem Telefon ab.</string>
+    <string name="tv_account_pair">Fernseher anmelden</string>
+    <string name="tv_account_signed_in">Angemeldet als %1$s</string>
+    <string name="tv_account_sign_out">Abmelden</string>
+    <string name="tv_pair_how">Am Telefon oder Computer %1$s öffnen und diesen Code eingeben. Oder den QR-Code mit dem Telefon scannen.</string>
+    <string name="tv_pair_code">Code: %1$s</string>
+    <string name="tv_pair_qr">QR-Code zur Anmeldeseite</string>
+    <string name="tv_pair_until">Gültig bis %1$s</string>
+    <string name="tv_pair_waiting">Wartet auf die Bestätigung auf der Website …</string>
+    <string name="tv_pair_starting">Code wird angefordert …</string>
+    <string name="tv_pair_cancel">Abbrechen</string>
+    <string name="tv_pair_again">Neuer Code</string>
+    <string name="tv_pair_expired">Der Code ist abgelaufen. Ein neuer Code gilt wieder zehn Minuten.</string>
+    <string name="tv_pair_declined">Die Anmeldung wurde auf der Website abgelehnt.</string>
+    <string name="tv_pair_offline">Keine Verbindung zu Televisor. Bitte die Internetverbindung des Fernsehers prüfen.</string>
+    <string name="tv_pair_busy">Zu viele Anmeldeversuche. Bitte in ein paar Minuten noch einmal versuchen.</string>
+    <string name="tv_pair_failed">Die Anmeldung ging gerade nicht. Bitte später noch einmal versuchen.</string>
 </resources>

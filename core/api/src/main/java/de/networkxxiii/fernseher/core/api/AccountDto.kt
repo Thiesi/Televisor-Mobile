@@ -58,3 +58,32 @@ data class ApiHiddenGenresIn(val genres: String)
 
 @Serializable
 data class ApiPlanIn(val picks: String, val mode: String)
+
+/** `POST pair/start`: the TV asks for a pairing code; [device] names it on the account page. */
+@Serializable
+data class ApiPairStartIn(
+    val device: String,
+    @SerialName("device_settings") val deviceSettings: ApiDeviceSettings,
+)
+
+/**
+ * A pairing under way: [code] (8 characters, shown as two groups of four) is entered at [url]'s page,
+ * or [url] is opened from the QR code; [poll] is the TV's own secret for collecting the token.
+ */
+@Serializable
+data class ApiPairStart(
+    val code: String,
+    val poll: String,
+    val url: String,
+    @SerialName("expires_at") @Serializable(InstantIso::class) val expiresAt: java.time.Instant,
+    val interval: Int = 5,
+)
+
+@Serializable
+data class ApiPairPollIn(val poll: String)
+
+/** What `POST pair/poll` said: not confirmed yet, or the token (once). Refusals are [ApiException]s. */
+sealed interface PairPoll {
+    data object Pending : PairPoll
+    data class Done(val result: ApiTokenResult) : PairPoll
+}

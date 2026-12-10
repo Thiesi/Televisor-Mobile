@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.deviceLabel
 import de.networkxxiii.fernseher.reminders.ReminderWorker
 import java.time.Clock
 import java.time.Duration
@@ -76,10 +77,3 @@ fun rememberNow(clock: Clock, period: Duration = Duration.ofSeconds(30)): State<
             value = clock.instant()
         }
     }
-
-/** The device as the account page lists it: "Pixel 8", or with the maker where the model doesn't say. */
-fun deviceLabel(): String {
-    val model = android.os.Build.MODEL.orEmpty().trim()
-    val maker = android.os.Build.MANUFACTURER.orEmpty().trim().replaceFirstChar { it.titlecase() }
-    return (if (maker.isEmpty() || model.startsWith(maker, ignoreCase = true)) model else "$maker $model").ifEmpty { "Android" }.take(60)
-}

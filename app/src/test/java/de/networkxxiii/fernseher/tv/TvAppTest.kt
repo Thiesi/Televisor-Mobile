@@ -80,7 +80,7 @@ class TvAppTest {
         node(TvTags.tab(TvTab.Settings)).assertIsFocused().assertIsSelected()
         node(TvTags.screen(TvTab.Settings)).assertIsDisplayed()
         press(Key.DirectionDown)
-        node(TvTags.SYNC).assertIsFocused()
+        node(TvTags.PAIR).assertIsFocused()
         compose.onRoot().captureRoboImage("src/test/screenshots/tv-settings.png", roborazziOptions = options)
         // Back first brings the focus up to the sections, then leads to Now (and only then out of the app).
         Espresso.pressBack()
