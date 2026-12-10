@@ -29,6 +29,18 @@ object Selection {
     fun encode(picks: List<Pick>): String =
         picks.joinToString(".") { it.event.toString(36) + if (it.important) "!" else "" }
 
+    /**
+     * [shared] added to [own] (the website's "Add to my selection"): the own picks first, with their
+     * stars; shared picks not yet in them after, in their order, with their stars; at most [MAX].
+     * Also says how many shared picks didn't fit.
+     */
+    fun merge(own: List<Pick>, shared: List<Pick>): Pair<List<Pick>, Int> {
+        val have = own.map { it.event }.toSet()
+        val new = shared.filter { it.event !in have }.distinctBy { it.event }
+        val room = (MAX - own.size).coerceAtLeast(0)
+        return (own + new.take(room)) to (new.size - room).coerceAtLeast(0)
+    }
+
     /** Lenient: invalid items are skipped, duplicates merged (important wins), at most [MAX]. */
     fun decode(s: String?): List<Pick> {
         val out = LinkedHashMap<Long, Boolean>()

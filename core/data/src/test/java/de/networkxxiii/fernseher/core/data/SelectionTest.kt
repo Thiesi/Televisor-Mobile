@@ -6,6 +6,20 @@ import org.junit.Test
 /** The website's selection code (`tests/test_planner_db.py::test_selection_roundtrip_and_leniency`). */
 class SelectionTest {
     @Test
+    fun addingASharedSelectionKeepsTheOwnFirstWithTheirStars() {
+        val own = listOf(Pick(1), Pick(2, important = true))
+        val shared = listOf(Pick(2), Pick(3, important = true), Pick(1, important = true), Pick(4))
+        // A pick in both keeps the own star (2 stays starred, 1 stays unstarred); new ones keep theirs.
+        assertEquals(listOf(Pick(1), Pick(2, important = true), Pick(3, important = true), Pick(4)) to 0, Selection.merge(own, shared))
+        // At most 60: the rest is counted.
+        val full = (1L..58L).map { Pick(it) }
+        val (merged, dropped) = Selection.merge(full, (100L..104L).map { Pick(it) })
+        assertEquals(60, merged.size)
+        assertEquals(listOf(Pick(100), Pick(101)), merged.takeLast(2))
+        assertEquals(3, dropped)
+    }
+
+    @Test
     fun roundTripAndLeniency() {
         val picks = listOf(Pick(12345), Pick(7, important = true), Pick(2_000_000_000))
         val s = Selection.encode(picks)

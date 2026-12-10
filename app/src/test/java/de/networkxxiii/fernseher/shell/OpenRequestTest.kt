@@ -138,6 +138,30 @@ class OpenRequestTest {
 
     @Test
     @Config(qualifiers = "de-w411dp-h1600dp")
+    fun aSharedSelectionCanBeAddedToTheOwn() {
+        settings.setPicks(listOf(Pick(9), Pick(5, important = true)))
+        ActivityScenario.launch<MainActivity>(link("/planner?p=3!.5.7")).use {
+            waitForTag(PlannerTags.SHARED)
+            compose.onNodeWithTag(PlannerTags.SHARED_ADD).performScrollTo().performClick()
+            assertEquals(listOf(Pick(9), Pick(5, important = true), Pick(3, important = true), Pick(7)), settings.picks.value)
+            compose.waitUntil(15_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                gone(PlannerTags.SHARED) && !gone(PlannerTags.CLEAR)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun withoutOwnPicksThereIsNothingToAddTo() {
+        ActivityScenario.launch<MainActivity>(link("/planner?p=3!.5.7")).use {
+            waitForTag(PlannerTags.SHARED_USE)
+            assertTrue(gone(PlannerTags.SHARED_ADD))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
     fun aLinkHoldingTheOwnSelectionOpensTheOwnPlanner() {
         settings.setPicks(listOf(Pick(3, important = true), Pick(5)))
         ActivityScenario.launch<MainActivity>(link("/planner?p=3!.5")).use {

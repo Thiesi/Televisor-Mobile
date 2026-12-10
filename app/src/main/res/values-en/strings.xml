@@ -181,6 +181,11 @@
     <string name="planner_shared_use">Use this selection</string>
     <string name="programme_share">Share</string>
     <string name="programme_share_label">Share %1$s</string>
+    <string name="planner_shared_add">Add to my selection</string>
+    <plurals name="planner_shared_dropped">
+        <item quantity="one">%1$d pick didn\'t fit (at most %2$d).</item>
+        <item quantity="other">%1$d picks didn\'t fit (at most %2$d).</item>
+    </plurals>
     <string name="planner_share">Share this selection</string>
     <string name="planner_share_note">The link contains only the picked programmes. Whoever opens it sees the plan and can take it over.</string>
     <string name="planner_share_button">Share link</string>

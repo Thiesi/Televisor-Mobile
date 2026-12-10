@@ -285,6 +285,13 @@ class Planner(
     /** Takes a shared selection over as the own picks (the website's "Use this selection"). */
     fun adopt(shared: List<Pick>) = settings.setPicks(shared.take(Selection.MAX))
 
+    /** Adds a shared selection to the own picks (the website's "Add to my selection"); how many didn't fit. */
+    fun add(shared: List<Pick>): Int {
+        val (merged, dropped) = Selection.merge(picks.value, shared)
+        settings.setPicks(merged)
+        return dropped
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun stateOf(request: Flow<ApiPlanRequest?>, keep: Boolean): Flow<PlanState> =
         combine(request, epgUpdated.distinctUntilChanged(), attempt) { r, e, _ -> r to e }

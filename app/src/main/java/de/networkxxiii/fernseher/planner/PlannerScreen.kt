@@ -1,6 +1,8 @@
 package de.networkxxiii.fernseher.planner
 
 import de.networkxxiii.fernseher.shell.Share
+import androidx.compose.ui.platform.LocalResources
+import android.widget.Toast
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.background
@@ -98,6 +100,7 @@ object PlannerTags {
     const val CONFLICTS = "planner_conflicts"
     const val SHARED = "planner_shared"
     const val SHARED_USE = "planner_shared_use"
+    const val SHARED_ADD = "planner_shared_add"
     const val TV = "planner_tv"
     const val ONLINE = "planner_online"
     const val LOST = "planner_lost"
@@ -120,7 +123,7 @@ object PlannerTags {
 fun shareUrl(picks: List<Pick>) = "https://televisor.networkxxiii.de/planner?p=" + Selection.encode(picks)
 
 /** A shared selection being looked at: how many own picks it would replace, and taking it over. */
-class SharedView(val ownCount: Int, val onUse: () -> Unit)
+class SharedView(val ownCount: Int, val onUse: () -> Unit, val onAdd: () -> Unit = {})
 
 /** The planner page for a shared selection (`?p=`): its plan, and "Use this selection". */
 class SharedPlanViewModel(app: Application, handle: SavedStateHandle) : AndroidViewModel(app) {
@@ -145,6 +148,9 @@ class SharedPlanViewModel(app: Application, handle: SavedStateHandle) : AndroidV
 
     fun use() = planner.adopt(picks)
 
+    /** Adds the shared picks to the own ones; how many didn't fit. */
+    fun add(): Int = planner.add(picks)
+
     fun retry() = planner.retry()
 }
 
@@ -162,13 +168,28 @@ fun SharedPlanScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val names by vm.names.collectAsStateWithLifecycle()
     val isOwn by vm.isOwn.collectAsStateWithLifecycle()
-    LaunchedEffect(isOwn) { if (isOwn) onOwn() }
+    // To the own planner once only: adding may also make the own picks equal the shared ones.
+    var left by rememberSaveable { mutableStateOf(false) }
+    val leave = {
+        if (!left) {
+            left = true
+            onOwn()
+        }
+    }
+    LaunchedEffect(isOwn) { if (isOwn) leave() }
     val context = LocalContext.current
+    val res = LocalResources.current
     PlannerContent(
         vm.picks, mode, state, names, now,
         onMode = vm::setMode, onRetry = vm::retry,
         onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
-        shared = SharedView(own.size, vm::use),
+        shared = SharedView(own.size, vm::use) {
+            val dropped = vm.add()
+            if (dropped > 0) {
+                Toast.makeText(context, res.getQuantityString(R.plurals.planner_shared_dropped, dropped, dropped, Selection.MAX), Toast.LENGTH_LONG).show()
+            }
+            leave()
+        },
     )
 }
 
@@ -392,7 +413,18 @@ private fun SharedNotice(count: Int, shared: SharedView, modifier: Modifier) {
     Column(modifier.testTag(PlannerTags.SHARED), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Notice(stringResource(R.string.planner_shared, count.toString(), shared.ownCount.toString()), Modifier.fillMaxWidth())
         // Nothing to take over from an empty selection (it would only clear the own picks).
-        if (count > 0) StationButton(stringResource(R.string.planner_shared_use), shared.onUse, Modifier.testTag(PlannerTags.SHARED_USE))
+        if (count > 0) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+                StationButton(stringResource(R.string.planner_shared_use), shared.onUse, Modifier.testTag(PlannerTags.SHARED_USE))
+                // Only when there are own picks to add to: otherwise it is the same as "use".
+                if (shared.ownCount > 0) {
+                    StationButton(
+                        stringResource(R.string.planner_shared_add), shared.onAdd, Modifier.testTag(PlannerTags.SHARED_ADD),
+                        kind = ButtonKind.Secondary,
+                    )
+                }
+            }
+        }
     }
 }
 
