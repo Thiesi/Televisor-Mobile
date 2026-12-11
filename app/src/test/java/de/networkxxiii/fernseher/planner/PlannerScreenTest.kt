@@ -133,6 +133,8 @@ class PlannerScreenTest {
         waitForTag(PlannerTags.TV)
         tag(PlannerTags.mode(de.networkxxiii.fernseher.core.data.PlanMode.Mediathek)).performClick()
         compose.waitUntil(5_000) { bodies.last().contains(""""mode":"mediathek"""") }
+        // The server has the request; the plan (and its buttons) shows once the answer is in.
+        waitForTag(PlannerTags.CLEAR)
         tag(PlannerTags.CLEAR).performClick()
         tag(PlannerTags.CLEAR_CONFIRM).performClick()
         waitForTag(PlannerTags.EMPTY)
