@@ -128,8 +128,8 @@ class FernseherApi(
         return PairPoll.Done(fresh(response.decode(ApiTokenResult.serializer())))
     }
 
-    /** The account's synced settings. */
-    suspend fun me(token: String): ApiMe = fresh(send("GET", url("me"), null, token).decode(ApiMe.serializer()))
+    /** The account's synced settings, unless unchanged since [etag]. */
+    suspend fun me(token: String, etag: String? = null): Fetched<ApiMe> = authGet(url("me"), token, etag, ApiMe.serializer())
 
     /** Writes the account's line-up ("" for the default) if it is still at [etag]. */
     suspend fun putLineup(token: String, etag: String, spec: String): ApiMeLineup =

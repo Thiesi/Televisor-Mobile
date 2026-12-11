@@ -64,6 +64,7 @@ class AccountSyncTest {
     private val remote = Remote()
     private val server = MockWebServer()
     private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    @Volatile private var notModified = 0
     private val settings = Settings()
     private val vault = TokenVault.Memory().apply { save("tok") }
     private lateinit var account: Account
@@ -104,10 +105,19 @@ class AccountSyncTest {
         if (remote.refuseToken || request.headers["Authorization"] != "Bearer tok") return error(401, "token")
         val body = request.body?.utf8()?.let { Json.parseToJsonElement(it).jsonObject }
         return when ("${request.method} $path") {
-            "GET me" -> json(200, buildJsonObject {
-                put("user", buildJsonObject { put("name", "Ada"); put("email", "a@example.org") })
-                put("lineup", remote.lineupJson()); put("hidden_genres", remote.genresJson()); put("plan", remote.planJson())
-            })
+            "GET me" -> {
+                // Made from the content, as the server does: the same settings again have the same etag again.
+                val etag = "\"me-${listOf(remote.lineup, remote.genres, remote.picks, remote.mode).hashCode()}\""
+                if (request.headers["If-None-Match"] == etag) {
+                    notModified++
+                    MockResponse.Builder().code(304).addHeader("ETag", etag).build()
+                } else {
+                    json(200, buildJsonObject {
+                        put("user", buildJsonObject { put("name", "Ada"); put("email", "a@example.org") })
+                        put("lineup", remote.lineupJson()); put("hidden_genres", remote.genresJson()); put("plan", remote.planJson())
+                    }).newBuilder().addHeader("ETag", etag).build()
+                }
+            }
             "PUT me/lineup" ->
                 if (ifMatch != remote.lineupEtag) error(412, "stale", remote.lineupJson())
                 else {
@@ -234,6 +244,34 @@ class AccountSyncTest {
         assertEquals(listOf(Pick(5), Pick(7)), settings.picks.value)
         assertEquals(2, puts().size)
         assertFalse(sync.dirty())
+    }
+
+    @Test
+    fun anUnchangedAccountIsA304AndAChangeHereIsStillWritten() = runTest {
+        agreed(picks = "3", genres = "news")
+        sync.pull()
+        assertEquals(1, notModified)
+        assertEquals(listOf(Pick(3)), settings.picks.value)
+        assertEquals(setOf("news"), settings.hiddenGenres.value)
+        // Changed here while nothing changed there: the read is a 304, the change goes out.
+        settings.setPicks(listOf(Pick(3), Pick(7)))
+        sync.pull()
+        assertEquals(2, notModified)
+        assertEquals("3.7", remote.picks)
+        assertFalse(sync.dirty())
+    }
+
+    @Test
+    fun aChangeTakenBackOnTheWebsiteIsSeenAlthoughTheOldEtagIsBack() = runTest {
+        agreed(picks = "3")
+        settings.setPicks(listOf(Pick(3), Pick(7)))
+        sync.push()
+        assertEquals("3.7", remote.picks)
+        // The account is as it was at the last read, etag included, but not as last agreed.
+        remote.websiteSetsPicks("3")
+        sync.pull()
+        assertEquals(listOf(Pick(3)), settings.picks.value)
+        assertEquals(0, notModified)
     }
 
     @Test

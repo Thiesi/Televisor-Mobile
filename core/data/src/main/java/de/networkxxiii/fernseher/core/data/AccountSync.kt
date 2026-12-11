@@ -9,6 +9,7 @@ import de.networkxxiii.fernseher.core.api.ApiMe
 import de.networkxxiii.fernseher.core.api.ApiMeGenres
 import de.networkxxiii.fernseher.core.api.ApiMeLineup
 import de.networkxxiii.fernseher.core.api.ApiMePlan
+import de.networkxxiii.fernseher.core.api.Fetched
 import de.networkxxiii.fernseher.core.api.FernseherApi
 import de.networkxxiii.fernseher.core.api.StaleException
 import java.io.IOException
@@ -35,6 +36,12 @@ data class SyncBase(
     val picks: String = "",
     val mode: String? = null,
     val planEtag: String = "",
+    /**
+     * The etag of the whole account (`GET /me`) while the fields above are exactly that answer; ""
+     * after any write. The server makes it from the content, so after a change here that the website
+     * took back it would be the old one again, although the agreement has moved on.
+     */
+    val meEtag: String = "",
 )
 
 /**
@@ -44,8 +51,8 @@ data class SyncBase(
  * removals and stars from both sides) and the device's line-up, hidden genres and preference win
  * (the newer change, as on the website where the last write wins).
  *
- * Reads happen when the app comes to the front, on refresh and after signing in; writes a moment
- * after a change. Offline nothing is lost: the difference to the base is written next time.
+ * Reads happen when the app comes to the front, on refresh, after signing in and, for the "my picks"
+ * widget, in the background; writes a moment after a change. Offline nothing is lost: the difference to the base is written next time.
  */
 class AccountSync(
     private val api: FernseherApi,
@@ -66,6 +73,7 @@ class AccountSync(
                 putString(K_LINEUP, value.lineup).putString(K_LINEUP_ETAG, value.lineupEtag)
                 putString(K_GENRES, value.genres).putString(K_GENRES_ETAG, value.genresEtag)
                 putString(K_PICKS, value.picks).putString(K_PLAN_ETAG, value.planEtag)
+                putString(K_ME_ETAG, value.meEtag)
                 if (value.mode == null) remove(K_MODE) else putString(K_MODE, value.mode)
             }?.apply()
         }
@@ -76,6 +84,7 @@ class AccountSync(
             p.getString(K_LINEUP, null).orEmpty(), p.getString(K_LINEUP_ETAG, null).orEmpty(),
             p.getString(K_GENRES, null).orEmpty(), p.getString(K_GENRES_ETAG, null).orEmpty(),
             p.getString(K_PICKS, null).orEmpty(), p.getString(K_MODE, null), p.getString(K_PLAN_ETAG, null).orEmpty(),
+            p.getString(K_ME_ETAG, null).orEmpty(),
         )
     }
 
@@ -91,7 +100,7 @@ class AccountSync(
     /** Signed out: nothing to agree on any more. */
     fun forget() {
         memory = null
-        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG).forEach(::remove) }?.apply()
+        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG, K_ME_ETAG).forEach(::remove) }?.apply()
     }
 
     /**
@@ -126,10 +135,16 @@ class AccountSync(
         val gen = account.generation
         val token = account.token() ?: return@withLock
         guarded {
-            val me = still(gen) { api.me(token) }
-            takeLineup(me.lineup)
-            takeGenres(me.hiddenGenres)
-            takePlan(me.plan)
+            // Unchanged there since the agreement (304): only what changed here is left to write.
+            when (val fetched = still(gen) { api.me(token, base.meEtag.ifEmpty { null }) }) {
+                is Fetched.Fresh -> {
+                    takeLineup(fetched.body.lineup)
+                    takeGenres(fetched.body.hiddenGenres)
+                    takePlan(fetched.body.plan)
+                    base = base.copy(meEtag = fetched.etag.orEmpty())
+                }
+                Fetched.NotModified -> Unit
+            }
             write(token, gen)
         }
     }
@@ -198,7 +213,7 @@ class AccountSync(
         return attempt({ takeLineup(ApiJson.decodeFromString(ApiMeLineup.serializer(), it)) }, { settings.setLineup(base.lineup) }) {
             val r = still(gen) { api.putLineup(token, base.lineupEtag, sent) }
             if (localLineup() == sent) settings.setLineup(r.spec.orEmpty())
-            base = base.copy(lineup = r.spec.orEmpty(), lineupEtag = r.etag)
+            base = base.copy(lineup = r.spec.orEmpty(), lineupEtag = r.etag, meEtag = "")
         }
     }
 
@@ -207,7 +222,7 @@ class AccountSync(
         return attempt({ takeGenres(ApiJson.decodeFromString(ApiMeGenres.serializer(), it)) }, { settings.setHiddenGenres(codes(base.genres)) }) {
             val r = still(gen) { api.putHiddenGenres(token, base.genresEtag, sent) }
             if (localGenres() == sent) settings.setHiddenGenres(codes(r.genres))
-            base = base.copy(genres = canonGenres(r.genres), genresEtag = r.etag)
+            base = base.copy(genres = canonGenres(r.genres), genresEtag = r.etag, meEtag = "")
         }
     }
 
@@ -221,7 +236,7 @@ class AccountSync(
         return attempt({ takePlan(ApiJson.decodeFromString(ApiMePlan.serializer(), it)) }, reset) {
             val r = still(gen) { api.putPlan(token, base.planEtag, picks, mode) }
             if (localPicks() == picks) settings.setPicks(Selection.decode(r.picks))
-            base = base.copy(picks = canonPicks(r.picks), mode = r.mode ?: mode, planEtag = r.etag)
+            base = base.copy(picks = canonPicks(r.picks), mode = r.mode ?: mode, planEtag = r.etag, meEtag = "")
         }
     }
 
@@ -248,13 +263,13 @@ class AccountSync(
     private fun takeLineup(remote: ApiMeLineup) {
         val b = base
         if (!lineupDirty(b)) settings.setLineup(remote.spec.orEmpty())
-        base = b.copy(lineup = remote.spec.orEmpty(), lineupEtag = remote.etag)
+        base = b.copy(lineup = remote.spec.orEmpty(), lineupEtag = remote.etag, meEtag = "")
     }
 
     private fun takeGenres(remote: ApiMeGenres) {
         val b = base
         if (!genresDirty(b)) settings.setHiddenGenres(codes(remote.genres))
-        base = b.copy(genres = canonGenres(remote.genres), genresEtag = remote.etag)
+        base = b.copy(genres = canonGenres(remote.genres), genresEtag = remote.etag, meEtag = "")
     }
 
     /** The account's plan: picks merged with the device's changes since the last agreement; its preference unless the device changed its own. */
@@ -265,7 +280,7 @@ class AccountSync(
         val modeChanged = localMode() != (b.mode ?: PlanMode.Balanced.code)
         settings.setPicks(merged)
         if (!modeChanged) remote.mode?.let { settings.setPlanMode(PlanMode.of(it)) }
-        base = b.copy(picks = canonPicks(remote.picks), mode = remote.mode, planEtag = remote.etag)
+        base = b.copy(picks = canonPicks(remote.picks), mode = remote.mode, planEtag = remote.etag, meEtag = "")
     }
 
     private fun codes(genres: String?): Set<String> = genres.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
@@ -282,6 +297,7 @@ class AccountSync(
         private const val K_PICKS = "sync_picks"
         private const val K_MODE = "sync_mode"
         private const val K_PLAN_ETAG = "sync_plan_etag"
+        private const val K_ME_ETAG = "sync_me_etag"
         private const val MAX_TRIES = 3
 
         /** How long after the last change the settings are written. */

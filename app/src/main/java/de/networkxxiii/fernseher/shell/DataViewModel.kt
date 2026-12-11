@@ -14,6 +14,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
+import de.networkxxiii.fernseher.widgets.AccountCheck
 import de.networkxxiii.fernseher.widgets.Widgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +49,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.watchAccount()
         // What the home-screen widgets show changed: they are drawn again (only if any is placed).
         viewModelScope.launch { data.widgetInputs.collect { Widgets.update(app) } }
+        // Signed in or out: the "my picks" widget's background checks start or stop.
+        viewModelScope.launch { data.account.state.collect { AccountCheck.arrange(app) } }
     }
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */

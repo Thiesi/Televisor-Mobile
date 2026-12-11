@@ -46,6 +46,8 @@ object Widgets {
     fun placed(context: Context): Boolean =
         ids(context, NowWidgetProvider::class.java).isNotEmpty() || ids(context, PicksWidgetProvider::class.java).isNotEmpty()
 
+    fun picksPlaced(context: Context): Boolean = ids(context, PicksWidgetProvider::class.java).isNotEmpty()
+
     /** Draws the widgets again soon (a newer call replaces one still waiting); nothing if none is placed. */
     fun update(context: Context) {
         if (!placed(context)) return
@@ -116,6 +118,7 @@ object Widgets {
                 CurrentPlan.NoPicks -> PicksWidgetModel(now, PicksWidgetModel.State.NoPicks)
                 CurrentPlan.Unknown -> PicksWidgetModel(now, PicksWidgetModel.State.Unknown)
                 is CurrentPlan.Known -> {
+                    AccountCheck.afterAiring(context, plan.plan.result, now)
                     val names = data.guide.channels.first().flatMap { c -> c.variants.map { it.slug to it.name } }.toMap()
                     PicksWidgetModel.of(now, plan.plan.result, names)
                 }
@@ -173,6 +176,8 @@ object Widgets {
 /** Draws the widgets, with the network for an outdated plan. */
 class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        // Also after a restart, an update or a widget just placed: the account checks run if needed.
+        AccountCheck.arrange(applicationContext)
         Widgets.draw(applicationContext, network = true)
         return Result.success()
     }
@@ -214,4 +219,9 @@ class NowWidgetProvider : StationWidgetProvider() {
 }
 
 /** "My picks": the next airings the plan puts on TV. */
-class PicksWidgetProvider : StationWidgetProvider()
+class PicksWidgetProvider : StationWidgetProvider() {
+    override fun onDisabled(context: Context) {
+        AccountCheck.stop(context)
+        super.onDisabled(context)
+    }
+}

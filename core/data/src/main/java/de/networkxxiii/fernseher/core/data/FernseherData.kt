@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
@@ -89,6 +90,12 @@ class FernseherData(
     fun syncAccount() {
         scope.launch { accountSync.pull() }
     }
+
+    /**
+     * [syncAccount] to its end, for a background check; on the main thread, where the settings are
+     * changed, as the sync needs it.
+     */
+    suspend fun checkAccount() = withContext(Dispatchers.Main.immediate) { accountSync.pull() }
 
     /** While a screen is on: reads the account once a minute, so changes made on the website show. */
     suspend fun followAccount(): Nothing = accountSync.follow()
