@@ -224,6 +224,19 @@ class AccountSyncTest {
     }
 
     @Test
+    fun aPickTheAccountDroppedStaysGoneAfterAStaleWrite() = runTest {
+        agreed(picks = "3.5")
+        // Here: 7 added, and 3 starred. Meanwhile the server took 3 out (its airing is over).
+        settings.setPicks(listOf(Pick(3, important = true), Pick(5), Pick(7)))
+        remote.websiteSetsPicks("5")
+        sync.push()
+        assertEquals("5.7", remote.picks)
+        assertEquals(listOf(Pick(5), Pick(7)), settings.picks.value)
+        assertEquals(2, puts().size)
+        assertFalse(sync.dirty())
+    }
+
+    @Test
     fun aValueTheServerRefusesIsTakenBack() = runTest {
         agreed(genres = "news")
         settings.setHiddenGenres(setOf("news", "nonsense"))
