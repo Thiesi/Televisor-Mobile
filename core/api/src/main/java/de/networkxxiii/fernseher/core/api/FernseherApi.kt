@@ -197,6 +197,59 @@ class FernseherApi(
             if (save) addQueryParameter("save", "1")
         }, "{}", token).decode(ApiFileLink.serializer()))
 
+    // Past plans, kept searches and single-pick removal (M9): the person's own, with the app token.
+
+    /** One broadcast day of past plans ([day] null: the latest day with entries), unless unchanged since [etag]. */
+    suspend fun pastPlans(token: String, day: LocalDate? = null, etag: String? = null): Fetched<ApiPastDay> =
+        authGet(url("me", "past-plans") { if (day != null) addQueryParameter("day", day.toString()) }, token, etag, ApiPastDay.serializer())
+
+    /** Removes one entry from past plans (the planner stays as it is). */
+    suspend fun deletePastEntry(token: String, id: Long) {
+        send("DELETE", url("me", "past-plans", "entries", id.toString()), null, token).close()
+    }
+
+    /** Switches past plans on or off; off deletes every entry. */
+    suspend fun setPastPlans(token: String, enabled: Boolean): ApiPastSettings =
+        fresh(send("PUT", url("me", "past-plans", "settings"), ApiJson.encodeToString(ApiPastSettings.serializer(), ApiPastSettings(enabled)), token).decode(ApiPastSettings.serializer()))
+
+    /** Which of [events] (at most [PLANNED_BEFORE_MAX]) were planned before, and when last. */
+    suspend fun plannedBefore(token: String, events: Collection<Long>, etag: String? = null): Fetched<ApiPlannedBefore> =
+        authGet(url("me", "planned-before") { addQueryParameter("events", events.joinToString(",")) }, token, etag, ApiPlannedBefore.serializer())
+
+    /** The kept searches with their suggestions and additions, unless unchanged since [etag]; never marks anything seen. */
+    suspend fun searches(token: String, etag: String? = null): Fetched<ApiSearches> =
+        authGet(url("me", "searches"), token, etag, ApiSearches.serializer())
+
+    /** Keeps a search; it is checked at once. Too short, too many or an unknown genre are [ApiException]s with their codes. */
+    suspend fun keepSearch(token: String, request: ApiSearchIn): ApiSearchMade =
+        fresh(send("POST", url("me", "searches"), ApiJson.encodeToString(ApiSearchIn.serializer(), request), token).decode(ApiSearchMade.serializer()))
+
+    /** Whether a kept search adds new matches or only suggests them. */
+    suspend fun setSearchMode(token: String, id: Long, mode: String): ApiSearch =
+        fresh(send("PUT", url("me", "searches", id.toString()), ApiJson.encodeToString(ApiModeIn.serializer(), ApiModeIn(mode)), token).decode(ApiSearch.serializer()))
+
+    /** Stops keeping a search; the picks it made stay in the planner. */
+    suspend fun deleteSearch(token: String, id: Long) {
+        send("DELETE", url("me", "searches", id.toString()), null, token).close()
+    }
+
+    /** Everything found so far counts as seen (the website's notice goes too). */
+    suspend fun searchesSeen(token: String): ApiSeen =
+        fresh(send("POST", url("me", "searches", "seen"), "{}", token).decode(ApiSeen.serializer()))
+
+    /** Puts a suggestion into the planner: the account's plan now, with its etag. A full planner is 409 `planner_full`. */
+    suspend fun takeSuggestion(token: String, id: Long): ApiMePlan =
+        fresh(send("POST", url("me", "searches", "suggestions", id.toString(), "take"), "{}", token).decode(ApiMePlan.serializer()))
+
+    /** "Not interested": the suggestion goes and is never offered again. */
+    suspend fun dismissSuggestion(token: String, id: Long) {
+        send("POST", url("me", "searches", "suggestions", id.toString(), "dismiss"), "{}", token).close()
+    }
+
+    /** Removes one pick (no If-Match needed; one already gone is no error): the plan now, with its etag. */
+    suspend fun removePick(token: String, event: Long): ApiPickRemoved =
+        fresh(send("DELETE", url("me", "plan", "picks", event.toString()), null, token).decode(ApiPickRemoved.serializer()))
+
     /** Signs this device out on the server (revokes [token]); an already revoked token is fine. */
     suspend fun revoke(token: String) {
         send("DELETE", url("auth", "token"), null, token).close()
@@ -294,6 +347,9 @@ class FernseherApi(
 
     companion object {
         val PRODUCTION: HttpUrl = "https://televisor.networkxxiii.de/api/v1/".toHttpUrl()
+
+        /** At most this many programmes per planned-before question. */
+        const val PLANNED_BEFORE_MAX = 300
         private val JSON = "application/json".toMediaType()
     }
 }

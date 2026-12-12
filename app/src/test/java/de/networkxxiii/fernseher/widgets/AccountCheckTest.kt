@@ -43,6 +43,7 @@ import org.robolectric.Shadows.shadowOf
 class AccountCheckTest {
     @Volatile private var picks = "3.7"
     @Volatile private var refuse = false
+    @Volatile private var searches = """{"searches":[]}"""
     private val calls: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     private val server = MockWebServer().apply {
@@ -52,6 +53,7 @@ class AccountCheckTest {
                 calls += "${request.method} ${request.url.encodedPath}"
                 return when {
                     refuse -> MockResponse(code = 401, body = """{"error":{"status":401,"message":"Signed out","code":"token"}}""")
+                    request.url.encodedPath == "/api/v1/me/searches" -> MockResponse(code = 200, body = searches)
                     request.url.encodedPath != "/api/v1/me" -> MockResponse(code = 404)
                     request.headers["If-None-Match"] == etag -> MockResponse(code = 304).also { calls += "304" }
                     else -> MockResponse.Builder().addHeader("ETag", etag)
@@ -164,5 +166,32 @@ class AccountCheckTest {
         AccountCheck.afterAiring(app, plan, now)
         AccountCheck.afterAiring(app, plan, now)
         assertEquals(TimeUnit.MINUTES.toMillis(43), work(AccountCheck.AFTER_AIRING).single().initialDelayMillis)
+    }
+
+    @Test
+    fun withKeptSearchesItChecksWithoutTheWidgetAndTellsOfEachNewFindOnce() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val kept = FernseherData.get(app).keptSearches
+        offMain { kept.check() }
+        AccountCheck.arrange(app)
+        assertTrue("no kept searches", work(AccountCheck.PERIODIC).isEmpty())
+        searches = """{"searches":[{"id":4,"query":"Tatort","mode":"suggest"}],
+            "suggestions":[{"id":21,"search":4,"query":"Tatort","state":"suggested","new":true,"in_plan":false,
+              "event":{"id":9,"channel":"zdf","start":"2026-12-14T19:15:00Z","end":"2026-12-14T20:45:00Z","title":"Tatort"}}],"new":1}"""
+        offMain { kept.check() }
+        AccountCheck.arrange(app)
+        assertEquals(1, work(AccountCheck.PERIODIC).size)
+        val notifications = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        check()
+        assertTrue(calls.contains("GET /api/v1/me/searches"))
+        val shown = notifications.allNotifications.single()
+        assertEquals("New from your kept searches: 1", shown.extras.getString(android.app.Notification.EXTRA_TITLE))
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        check()
+        assertTrue("told once", notifications.allNotifications.isEmpty())
+        // The last "my picks" widget going doesn't stop what kept searches need.
+        place()
+        AccountCheck.widgetGone(app)
+        assertEquals(1, work(AccountCheck.PERIODIC).size)
     }
 }

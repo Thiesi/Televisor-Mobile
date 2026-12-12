@@ -37,6 +37,18 @@ sealed interface OpenRequest {
     /** The browser came back from a sign-in (`/app/callback`): its code and state, or its error. */
     data class SignIn(val code: String?, val state: String?, val error: String?) : OpenRequest
 
+    /** Past plans of one broadcast day (`/planner/past?d=`); null for the latest with entries. */
+    data class PastPlans(val day: LocalDate?) : OpenRequest
+
+    /** Kept searches (`/planner/searches`, the notification of new finds). Harmless, so without a token. */
+    data object KeptSearches : OpenRequest {
+        fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
+            .setData(Uri.fromParts("open", "kept-searches", null))
+            .putExtra(EXTRA_PAGE, PAGE_KEPT)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
     /** A main tab (the guide for the start page, the planner for `/planner`; a widget's heading). */
     data class ToTab(val tab: Tab) : OpenRequest {
         fun intent(context: Context): Intent = Intent(context, MainActivity::class.java)
@@ -54,6 +66,8 @@ sealed interface OpenRequest {
         private const val EXTRA_PLAY = "de.networkxxiii.fernseher.extra.PLAY"
         private const val EXTRA_TOKEN = "de.networkxxiii.fernseher.extra.TOKEN"
         private const val EXTRA_TAB = "de.networkxxiii.fernseher.extra.TAB"
+        private const val EXTRA_PAGE = "de.networkxxiii.fernseher.extra.PAGE"
+        private const val PAGE_KEPT = "kept-searches"
         private val SLUG = Regex("^[a-z0-9-]{1,64}$")
 
         /** The app's screen on this device: the TV's on a TV (a reminder opens its programme there). */
@@ -83,12 +97,14 @@ sealed interface OpenRequest {
             if (intent.action != Intent.ACTION_VIEW) return null
             // Opening a tab is harmless, so it needs no token.
             intent.getStringExtra(EXTRA_TAB)?.let { name -> return Tab.entries.firstOrNull { it.name == name }?.let(::ToTab) }
+            if (intent.getStringExtra(EXTRA_PAGE) == PAGE_KEPT) return KeptSearches
             return intent.data?.let(::fromLink)
         }
 
         /**
          * The page for a website link, as the website's own routes read it: `/event/<id>`,
-         * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner` and the start page; and the
+         * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner`, `/planner/past?d=<date>`,
+         * `/planner/searches` and the start page; and the
          * sign-in's way back, `/app/callback`. Anything else, or another host, is null.
          */
         fun fromLink(uri: Uri): OpenRequest? {
@@ -101,6 +117,8 @@ sealed interface OpenRequest {
                 // A shared selection with nothing readable in it is just the planner.
                 parts == listOf("app", "callback") ->
                     SignIn(uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"))
+                parts == listOf("planner", "past") -> PastPlans(date(uri.getQueryParameter("d")))
+                parts == listOf("planner", "searches") -> KeptSearches
                 parts.size == 1 && parts[0] == "planner" ->
                     uri.getQueryParameter("p")?.takeIf { Selection.decode(it).isNotEmpty() }?.let(::Shared) ?: ToTab(Tab.Planner)
                 else -> null

@@ -253,4 +253,34 @@ class FernseherApiTest {
             }
         }
     }
+
+    @Test
+    fun theM9CallsGoWhereTheWebsiteHasThem() = runTest {
+        ok("""{"enabled":false,"day":null,"previous":null,"next":null,"days":0,"entries":[]}""")
+        assertFalse((api.pastPlans("tok", LocalDate.parse("2026-12-12")) as Fetched.Fresh).body.enabled)
+        ok("""{"events":{"9":"2026-11-30T19:15:00Z"}}""")
+        assertEquals(Instant.parse("2026-11-30T19:15:00Z"), (api.plannedBefore("tok", listOf(9L, 10L)) as Fetched.Fresh).body.events["9"])
+        ok("""{"picks":"3.9","mode":"balanced","etag":"\"p2\""}""")
+        assertEquals("\"p2\"", api.takeSuggestion("tok", 21).etag)
+        ok("""{"removed":true,"plan":{"picks":"3","mode":null,"etag":"\"p3\""}}""")
+        assertTrue(api.removePick("tok", 9).removed)
+        server.enqueue(MockResponse.Builder().code(409).body("""{"error":{"status":409,"message":"At most 20 kept searches.","code":"too_many"}}""").build())
+        try {
+            api.keepSearch("tok", ApiSearchIn("Tatort"))
+            fail()
+        } catch (e: ApiException) {
+            assertEquals("too_many", e.code)
+        }
+        val asked = List(5) { server.takeRequest() }.map { "${it.method} ${it.url.encodedPath}${it.url.query?.let { q -> "?$q" } ?: ""}" }
+        assertEquals(
+            listOf(
+                "GET /api/v1/me/past-plans?day=2026-12-12",
+                "GET /api/v1/me/planned-before?events=9,10",
+                "POST /api/v1/me/searches/suggestions/21/take",
+                "DELETE /api/v1/me/plan/picks/9",
+                "POST /api/v1/me/searches",
+            ),
+            asked,
+        )
+    }
 }

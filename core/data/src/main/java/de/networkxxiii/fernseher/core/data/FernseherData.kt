@@ -45,10 +45,7 @@ class FernseherData(
     val account = Account(api, settings, vault, accountPrefs, clock)
 
     /** Keeps the settings in step with the account while signed in. */
-    val accountSync = AccountSync(api, settings, account, accountPrefs).also { sync ->
-        account.agreed = sync::remember
-        account.forgotten = sync::forget
-    }
+    val accountSync = AccountSync(api, settings, account, accountPrefs)
 
     val syncer = Syncer(api, database, clock)
 
@@ -110,6 +107,27 @@ class FernseherData(
 
     /** Downloads to Televisor and clips, signed in (M8.5). */
     val library = Library(api, account)
+
+    /** The "Planned before" marks of programmes on screen, signed in (M9). */
+    val plannedBefore = PlannedBefore(api, account, clock, { scope })
+
+    /** Past plans, signed in (M9). */
+    val pastPlans = PastPlans(api, account) { plannedBefore.forget() }
+
+    /** Kept searches, their suggestions and additions, signed in (M9). */
+    val keptSearches = KeptSearches(api, account, accountSync, accountPrefs)
+
+    init {
+        account.agreed = accountSync::remember
+        account.forgotten = {
+            accountSync.forget()
+            keptSearches.forget()
+            plannedBefore.forget()
+        }
+    }
+
+    /** While a screen is on: reads the kept searches once a minute, for the planner's notice and chips. */
+    suspend fun followSearches(): Nothing = keptSearches.follow()
 
     /** The planner's picks and their plan. */
     val planner = Planner(api, settings, lineupRows, guide.status.map { it.epgUpdated }, clock, planStore) { guide.programme(it)?.start }

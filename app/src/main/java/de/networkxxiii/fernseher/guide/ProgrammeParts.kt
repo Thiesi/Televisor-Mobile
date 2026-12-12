@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -93,6 +100,63 @@ private val FLAG_CHIPS = listOf(
     Triple("clear_speech", null, R.string.flag_clear_speech),
 )
 
+/**
+ * The "Planned before" marks (M9), signed in: what is known, and [want] to ask for the programmes on
+ * screen. Absent signed out: no marks.
+ */
+class PlannedBeforeMarks(val marks: Map<Long, Instant>, val want: (Collection<Long>) -> Unit)
+
+val LocalPlannedBefore = compositionLocalOf<PlannedBeforeMarks?> { null }
+
+fun plannedBeforeTag(id: Long) = "planned_before_$id"
+
+/** The website's `↺` (`again_icon`): an open circle with its arrow head, in the text's colour. */
+val AgainIcon: ImageVector by lazy {
+    ImageVector.Builder("again", 16.dp, 16.dp, 16f, 16f).apply {
+        listOf("M3 8a5 5 0 1 0 1.5-3.5", "M4.5 1.5v3h3").forEach { d ->
+            addPath(
+                PathParser().parsePathString(d).toNodes(),
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.7f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
+}
+
+/**
+ * The website's `.chip.seen`: "↺ Planned before: Mon 30 Nov", muted (information, not a warning);
+ * TalkBack hears "In your past plans" with it.
+ */
+@Composable
+fun PlannedBeforeChip(at: Instant, now: Instant, modifier: Modifier = Modifier) {
+    val lang = de.networkxxiii.fernseher.shell.uiLanguage()
+    val text = stringResource(R.string.planned_before, Formats.day(Formats.calendarDay(at), lang, Formats.calendarDay(now)))
+    val spoken = stringResource(R.string.planned_before_spoken) + ": " + text
+    Row(
+        modifier
+            .background(StationColors.BackgroundRaised)
+            .border(1.dp, StationColors.Line)
+            .padding(horizontal = Spacing.S, vertical = Spacing.Xxs)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(Spacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AgainIcon, contentDescription = null, tint = StationColors.TextMuted, modifier = Modifier.size(12.dp))
+        Text(text, style = MonoSmall, color = StationColors.TextMuted)
+    }
+}
+
+/** The mark of [id] if known; asks for it while shown. */
+@Composable
+fun plannedBefore(id: Long): Instant? {
+    val before = LocalPlannedBefore.current ?: return null
+    val want = before.want
+    LaunchedEffect(id, want) { want(listOf(id)) }
+    return before.marks[id]
+}
+
 /** The picks, for the "+ Plan" toggles in lists and the marks in the grid. Absent: no toggles. */
 class PickActions(val picked: Set<Long>, val onPick: (Long, Boolean) -> Unit)
 
@@ -150,7 +214,7 @@ fun ProgrammeItem(
             .hairlineBelow(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProgrammeItemText(p, genre, onAir, past, channel, onClick, Modifier.weight(1f))
+        ProgrammeItemText(p, genre, now, onAir, past, channel, onClick, Modifier.weight(1f))
         if (picks != null && !past) {
             PickToggle(p.id, p.title, p.id in picks.picked, { picks.onPick(p.id, it) }, Modifier.padding(end = Spacing.S))
         }
@@ -161,6 +225,7 @@ fun ProgrammeItem(
 private fun ProgrammeItemText(
     p: Programme,
     genre: Genre?,
+    now: Instant,
     onAir: Boolean,
     past: Boolean,
     channel: String?,
@@ -186,7 +251,8 @@ private fun ProgrammeItemText(
         if (p.subtitle.isNotEmpty()) {
             Text(p.subtitle, style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
         }
-        val hasMeta = channel != null || onAir || genre != null || p.mediathek || p.flags.any { f -> FLAG_CHIPS.any { it.first == f } }
+        val seen = plannedBefore(p.id)
+        val hasMeta = channel != null || onAir || genre != null || p.mediathek || seen != null || p.flags.any { f -> FLAG_CHIPS.any { it.first == f } }
         if (hasMeta) {
             FlowRow(
                 Modifier.padding(top = Spacing.Xxs),
@@ -199,6 +265,7 @@ private fun ProgrammeItemText(
                 if (onAir) OnAirLamp()
                 if (genre != null) GenreTag(genre)
                 FlagChips(p)
+                if (seen != null) PlannedBeforeChip(seen, now, Modifier.testTag(plannedBeforeTag(p.id)))
             }
         }
     }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The home-screen widgets (M5): "now and next" and "my picks". A worker draws them when what they
@@ -218,10 +219,77 @@ class NowWidgetProvider : StationWidgetProvider() {
     }
 }
 
-/** "My picks": the next airings the plan puts on TV. */
+/** "My picks": the next airings the plan puts on TV; ✕ on a row takes its pick out of the planner (M9). */
 class PicksWidgetProvider : StationWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_REMOVE) {
+            val pick = intent.getLongExtra(EXTRA_PICK, -1L)
+            // The receiver is exported (for the launcher): only the app's own ✕ carries its secret.
+            if (pick >= 0 && intent.getStringExtra(EXTRA_TOKEN) == PickRemoval.token(context)) PickRemoval.remove(context.applicationContext, pick)
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onDisabled(context: Context) {
-        AccountCheck.stop(context)
+        AccountCheck.widgetGone(context)
         super.onDisabled(context)
+    }
+
+    companion object {
+        const val ACTION_REMOVE = "de.networkxxiii.fernseher.action.WIDGET_REMOVE_PICK"
+        const val EXTRA_PICK = "de.networkxxiii.fernseher.extra.PICK"
+        const val EXTRA_TOKEN = "de.networkxxiii.fernseher.extra.WIDGET_TOKEN"
+    }
+}
+
+/**
+ * Removing a pick from the widget: out of the device's picks at once (the widget and reminders follow),
+ * then out of the account's plan by its own request (no If-Match, so a change on the website meanwhile
+ * isn't overwritten), when there is a network; signed out, the device's picks are all there is.
+ */
+object PickRemoval {
+    private const val WORK = "remove-pick-"
+    const val KEY_PICK = "pick"
+
+    /** The app's own secret for the widget's ✕ intents. */
+    fun token(context: Context): String {
+        val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+        prefs.getString("remove_token", null)?.let { return it }
+        val token = java.util.UUID.randomUUID().toString()
+        prefs.edit { putString("remove_token", token) }
+        return token
+    }
+
+    fun remove(context: Context, pick: Long) {
+        val data = FernseherData.get(context)
+        // The settings change on the main thread, as everywhere (the sync reads them there).
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            data.planner.setPicked(pick, false)
+            Widgets.update(context)
+            de.networkxxiii.fernseher.reminders.ReminderWorker.update(context)
+        }
+        if (data.account.state.value !is de.networkxxiii.fernseher.core.data.AccountState.SignedIn) return
+        val request = OneTimeWorkRequestBuilder<PickRemovalWorker>()
+            .setInputData(androidx.work.workDataOf(KEY_PICK to pick))
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK + pick, ExistingWorkPolicy.REPLACE, request)
+    }
+}
+
+/** Takes one pick out of the account's plan; tried again later while the server can't be reached. */
+class PickRemovalWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val pick = inputData.getLong(PickRemoval.KEY_PICK, -1L)
+        if (pick < 0) return Result.success()
+        val data = FernseherData.get(applicationContext)
+        val done = withContext(Dispatchers.Main.immediate) { data.accountSync.removePick(pick) }
+        if (!done) return if (runAttemptCount < 5) Result.retry() else Result.success()
+        // The account's plan came in: what else changed there shows too.
+        Widgets.update(applicationContext)
+        de.networkxxiii.fernseher.reminders.ReminderWorker.update(applicationContext)
+        return Result.success()
     }
 }

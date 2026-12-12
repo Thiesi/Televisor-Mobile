@@ -80,6 +80,12 @@ import de.networkxxiii.fernseher.core.ui.TestCard
 import de.networkxxiii.fernseher.core.ui.TimeText
 import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.OnAirRowBackground
+import de.networkxxiii.fernseher.guide.PlannedBeforeChip
+import de.networkxxiii.fernseher.guide.plannedBefore
+import de.networkxxiii.fernseher.guide.plannedBeforeTag
+import de.networkxxiii.fernseher.core.api.ApiSearches
+import de.networkxxiii.fernseher.core.data.AccountState
+import androidx.compose.ui.res.pluralStringResource
 import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.reminders.ReminderSection
 import de.networkxxiii.fernseher.shell.SharedPlanRoute
@@ -113,6 +119,12 @@ object PlannerTags {
     const val CLEAR_CONFIRM = "planner_clear_confirm"
     const val CHANGES = "planner_changes"
     const val CHANGES_SEEN = "planner_changes_seen"
+    const val TO_PAST = "planner_to_past"
+    const val TO_SEARCHES = "planner_to_searches"
+    const val NEW_FINDS = "planner_new_finds"
+    const val DROPPED = "planner_dropped"
+    const val DROPPED_SEEN = "planner_dropped_seen"
+    fun fromSearch(event: Long) = "planner_from_search_$event"
     fun change(event: Long) = "planner_change_$event"
     fun mode(mode: PlanMode) = "planner_mode_${mode.code}"
     fun row(event: Long) = "planner_row_$event"
@@ -121,6 +133,19 @@ object PlannerTags {
 
 /** The website's planner link for a selection. */
 fun shareUrl(picks: List<Pick>) = "https://televisor.networkxxiii.de/planner?p=" + Selection.encode(picks)
+
+/**
+ * The planner's account parts (M9), signed in: which picks a kept search made, new finds not yet
+ * seen, picks of this device that no longer fitted, and the ways to past plans and kept searches.
+ */
+class PlannerAccount(
+    val fromSearch: Map<Long, String> = emptyMap(),
+    val newFinds: Int = 0,
+    val dropped: Int = 0,
+    val onPast: () -> Unit = {},
+    val onKeptSearches: () -> Unit = {},
+    val onDroppedSeen: () -> Unit = {},
+)
 
 /** A shared selection being looked at: how many own picks it would replace, and taking it over. */
 class SharedView(val ownCount: Int, val onUse: () -> Unit, val onAdd: () -> Unit = {})
@@ -222,6 +247,17 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() = planner.clear()
 
+    val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The kept searches as last read: which picks they made, and the new finds. */
+    val searches: StateFlow<ApiSearches?> = data.keptSearches.latest
+
+    /** Picks of this device that no longer fitted when the account's came in. */
+    val dropped: StateFlow<List<Long>> = data.accountSync.dropped
+
+    fun droppedSeen() = data.accountSync.droppedSeen()
+
     fun retry() = planner.retry()
 }
 
@@ -230,8 +266,21 @@ fun PlannerScreen(
     now: Instant,
     onProgramme: (Long) -> Unit,
     onGuide: () -> Unit,
+    onPast: () -> Unit = {},
+    onKeptSearches: () -> Unit = {},
     vm: PlannerViewModel = viewModel(),
 ) {
+    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val searches by vm.searches.collectAsStateWithLifecycle()
+    val dropped by vm.dropped.collectAsStateWithLifecycle()
+    val account = if (!signedIn) null else PlannerAccount(
+        fromSearch = searches?.fromSearch.orEmpty().mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to v } }.toMap(),
+        newFinds = searches?.new ?: 0,
+        dropped = dropped.size,
+        onPast = onPast,
+        onKeptSearches = onKeptSearches,
+        onDroppedSeen = vm::droppedSeen,
+    )
     val picks by vm.picks.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -245,6 +294,7 @@ fun PlannerScreen(
         reminders = { ReminderSection(it) },
         changes = changes,
         onChangesSeen = vm::changesSeen,
+        account = account,
     )
 }
 
@@ -267,11 +317,13 @@ fun PlannerContent(
     shared: SharedView? = null,
     changes: List<PlanChange> = emptyList(),
     onChangesSeen: () -> Unit = {},
+    account: PlannerAccount? = null,
 ) {
     // A shared selection is only looked at: nothing to remove, clear or be reminded of.
     val remove = onRemove.takeIf { shared == null }
     val clear = onClear.takeIf { shared == null }
     val remind: @Composable (Modifier) -> Unit = if (shared == null) reminders else { _ -> }
+    val fromSearch = account?.fromSearch.takeIf { shared == null }.orEmpty()
     Column(
         Modifier
             .fillMaxSize()
@@ -293,8 +345,10 @@ fun PlannerContent(
                 modifier = Modifier.semantics { heading() },
             )
             ModeChoice(mode, onMode)
+            if (shared == null && account != null) AccountLinks(account)
         }
         shared?.let { SharedNotice(picks.size, it, Modifier.padding(horizontal = Spacing.L)) }
+        if (shared == null && account != null) AccountNotices(account, Modifier.padding(horizontal = Spacing.L))
         if (shared == null && changes.isNotEmpty()) {
             PlanChangesNotice(changes, names, uiLanguage(), now, onProgramme, onChangesSeen, Modifier.padding(horizontal = Spacing.L))
         }
@@ -312,12 +366,12 @@ fun PlannerContent(
             }
             is PlanState.Loading -> {
                 Working(Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind) }
+                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch) }
             }
-            is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind)
+            is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch)
             is PlanState.Failed -> {
                 Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind) }
+                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch) }
             }
         }
     }
@@ -379,6 +433,7 @@ private fun Plan(
     onShare: (String) -> Unit,
     onClear: (() -> Unit)?,
     reminders: @Composable (Modifier) -> Unit,
+    fromSearch: Map<Long, String> = emptyMap(),
 ) {
     val result = plan.result
     val titles = result.assignments.associate { it.event to it.title }
@@ -387,7 +442,7 @@ private fun Plan(
     val timed = result.assignments.filter { it.option?.kind == LIVE }.sortedBy { it.option?.start }
     val online = result.assignments.filter { it.option != null && it.option?.kind != LIVE }
     val lost = result.assignments.filter { it.option == null }
-    val row = PlanRowContext(titles, important, names, now, onRemove, onProgramme)
+    val row = PlanRowContext(titles, important, names, now, onRemove, onProgramme, fromSearch)
 
     if (result.conflicts.isNotEmpty()) {
         Notice(
@@ -437,6 +492,7 @@ private class PlanRowContext(
     val now: Instant,
     val onRemove: ((Long) -> Unit)?,
     val onProgramme: (Long) -> Unit,
+    val fromSearch: Map<Long, String> = emptyMap(),
 )
 
 @Composable
@@ -506,6 +562,7 @@ private fun TvRow(a: ApiAssignment, ctx: PlanRowContext) {
             if (onAir) OnAirLamp()
             ReasonChip(a.reason)
             if (a.event in ctx.important || a.important) InfoChip("★ " + stringResource(R.string.pick_important))
+            AccountChips(a, ctx)
         }
         Why(a, ctx)
     }
@@ -525,6 +582,7 @@ private fun OnlineRow(a: ApiAssignment, ctx: PlanRowContext) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs), itemVerticalAlignment = Alignment.CenterVertically) {
             ReasonChip(a.reason)
             if (a.event in ctx.important || a.important) InfoChip("★ " + stringResource(R.string.pick_important))
+            AccountChips(a, ctx)
         }
         val from = o.availableFrom
         if (o.certainty < 1.0 && from != null) {
@@ -544,7 +602,52 @@ private fun LostRow(a: ApiAssignment, ctx: PlanRowContext) {
         Text("–", style = TimeText, color = StationColors.Amber)
         Title(a, a.event, ctx)
         Text(stringResource(R.string.planner_lost_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) { AccountChips(a, ctx) }
         Why(a, ctx)
+    }
+}
+
+/** The website's chips of a pick, signed in: the kept search that made it, and when it was planned before. */
+@Composable
+private fun AccountChips(a: ApiAssignment, ctx: PlanRowContext) {
+    ctx.fromSearch[a.event]?.let { q ->
+        val spoken = stringResource(R.string.kept_from_spoken)
+        val text = stringResource(R.string.kept_from, q)
+        InfoChip(text, Modifier.semantics { contentDescription = "$spoken: $text" }.testTag(PlannerTags.fromSearch(a.event)), tone = ChipTone.Muted)
+    }
+    plannedBefore(a.event)?.let { PlannedBeforeChip(it, ctx.now, Modifier.testTag(plannedBeforeTag(a.event))) }
+}
+
+/** Signed in: the ways to past plans and kept searches (the website's eyebrow links). */
+@Composable
+private fun AccountLinks(account: PlannerAccount) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        StationButton(stringResource(R.string.planner_to_past) + " ▸", account.onPast, Modifier.testTag(PlannerTags.TO_PAST), kind = ButtonKind.Ghost)
+        StationButton(stringResource(R.string.planner_to_searches) + " ▸", account.onKeptSearches, Modifier.testTag(PlannerTags.TO_SEARCHES), kind = ButtonKind.Ghost)
+    }
+}
+
+/**
+ * The website's notice of new finds from kept searches (steel: news, not a warning), and the
+ * planner's own when picks of this device no longer fitted (amber, until seen).
+ */
+@Composable
+private fun AccountNotices(account: PlannerAccount, modifier: Modifier) {
+    if (account.newFinds > 0) {
+        Column(modifier.testTag(PlannerTags.NEW_FINDS), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+            Notice(stringResource(R.string.planner_new_finds, account.newFinds.toString()), Modifier.fillMaxWidth())
+            StationButton(stringResource(R.string.planner_new_finds_show) + " ▸", account.onKeptSearches, kind = ButtonKind.Secondary)
+        }
+    }
+    if (account.dropped > 0) {
+        Column(modifier.testTag(PlannerTags.DROPPED), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+            Notice(
+                pluralStringResource(R.plurals.planner_dropped, account.dropped, account.dropped, Selection.MAX),
+                Modifier.fillMaxWidth(),
+                warning = true,
+            )
+            StationButton(stringResource(R.string.planner_dropped_seen), account.onDroppedSeen, Modifier.testTag(PlannerTags.DROPPED_SEEN), kind = ButtonKind.Secondary)
+        }
     }
 }
 

@@ -84,8 +84,10 @@ class SearchScreenTest {
     fun noMatchOffersToShowAll() {
         open()
         compose.onNodeWithTag(SearchTags.FILTER.text).performTextInput("gibt es nicht")
-        waitFor(hasTestTag(SearchTags.NO_MATCH))
-        compose.onNodeWithTag(SearchTags.SCREEN).performScrollToNode(hasTestTag(SearchTags.NO_MATCH))
+        // Below the head (with its note on keeping searches): there once the list has no match.
+        compose.waitUntil(5_000) {
+            runCatching { compose.onNodeWithTag(SearchTags.SCREEN).performScrollToNode(hasTestTag(SearchTags.NO_MATCH)) }.isSuccess
+        }
         compose.onNode(hasText("Alle zeigen", ignoreCase = true)).performClick()
         count("11 Sendungen")
     }
