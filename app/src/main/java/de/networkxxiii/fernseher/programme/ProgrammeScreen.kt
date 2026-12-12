@@ -92,6 +92,9 @@ import de.networkxxiii.fernseher.core.ui.StationColors
 import de.networkxxiii.fernseher.core.ui.TimeText
 import de.networkxxiii.fernseher.core.ui.uppercaseForUi
 import de.networkxxiii.fernseher.guide.FlagChips
+import de.networkxxiii.fernseher.guide.AgainIcon
+import de.networkxxiii.fernseher.guide.plannedBefore
+import androidx.compose.material3.Icon
 import de.networkxxiii.fernseher.shell.ProgrammeRoute
 import de.networkxxiii.fernseher.shell.uiLanguage
 import java.io.IOException
@@ -112,6 +115,7 @@ object ProgrammeTags {
     const val SCREEN = "screen_programme"
     const val BACK = "programme_back"
     const val TITLE = "programme_title"
+    const val PLANNED_BEFORE = "programme_planned_before"
     const val STATUS = "programme_status"
     const val RETRY = "programme_retry"
     const val MEDIA = "programme_media"
@@ -286,6 +290,7 @@ fun ProgrammeScreen(
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit = {},
     onDownloads: () -> Unit = {},
+    onPast: (java.time.LocalDate) -> Unit = {},
     vm: ProgrammeViewModel = viewModel(),
 ) {
     val cached by vm.cached.collectAsStateWithLifecycle()
@@ -354,6 +359,7 @@ fun ProgrammeScreen(
         onPick = vm::pick,
         onImportant = vm::important,
         onPlanner = onPlanner,
+        onPast = onPast,
         onOpen = { url -> openLink(context, url) },
         onPlay = onPlay,
         onShare = { text, subject -> Share.send(context, text, subject) },
@@ -407,6 +413,7 @@ fun ProgrammeContent(
     onPlanner: () -> Unit = {},
     onShare: ((text: String, subject: String) -> Unit)? = null,
     downloads: MediaDownloads? = null,
+    onPast: (java.time.LocalDate) -> Unit = {},
 ) {
     val lang = uiLanguage()
     val today = BroadcastDay.of(now)
@@ -522,6 +529,26 @@ fun ProgrammeContent(
         // The website's planner buttons, while the programme has not ended.
         if (basics != null && onPick != null && basics.end.isAfter(now)) {
             PickRow(pick, onPick, onImportant, onPlanner)
+        }
+
+        // The website's note under the planner buttons: when the same programme was planned before
+        // (signed in, from past plans); it opens that day of past plans.
+        (detail?.id ?: cached?.id)?.let { id -> plannedBefore(id) }?.let { seen ->
+            Row(
+                Modifier
+                    .clickable(role = Role.Button) { onPast(BroadcastDay.of(seen)) }
+                    .padding(vertical = Spacing.Xs)
+                    .testTag(ProgrammeTags.PLANNED_BEFORE),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.Xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AgainIcon, contentDescription = null, tint = StationColors.TextMuted, modifier = Modifier.size(12.dp))
+                Text(
+                    stringResource(R.string.planned_before_line, moment(seen)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StationColors.Steel,
+                )
+            }
         }
 
         if (basics != null) {

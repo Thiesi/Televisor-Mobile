@@ -21,6 +21,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import de.networkxxiii.fernseher.core.data.AccountState
 
 /** The state of the device's programme data, and the two ways to sync it from the screens. */
 class DataViewModel(app: Application) : AndroidViewModel(app) {
@@ -38,6 +42,16 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pick(id: Long, on: Boolean) = data.planner.setPicked(id, on)
 
+    /** Signed in: the "Planned before" marks are shown (and asked for). */
+    val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The "Planned before" marks known so far. */
+    val plannedBefore: StateFlow<Map<Long, Instant>> = data.plannedBefore.marks
+
+    /** Asks for the marks of programmes on screen. */
+    val wantPlannedBefore: (Collection<Long>) -> Unit = data.plannedBefore::want
+
     /** Finishes a sign-in the browser came back with (the device's model names the token on the account page). */
     fun completeSignIn(back: OpenRequest.SignIn) =
         data.completeSignIn(back.code, back.state, back.error, deviceLabel(), Locale.getDefault().toLanguageTag())
@@ -49,8 +63,9 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.watchAccount()
         // What the home-screen widgets show changed: they are drawn again (only if any is placed).
         viewModelScope.launch { data.widgetInputs.collect { Widgets.update(app) } }
-        // Signed in or out: the "my picks" widget's background checks start or stop.
-        viewModelScope.launch { data.account.state.collect { AccountCheck.arrange(app) } }
+        // Signed in or out, kept searches or none: the background checks (the "my picks" widget,
+        // new finds of kept searches) start or stop.
+        viewModelScope.launch { combine(data.account.state, data.keptSearches.has, ::Pair).collect { AccountCheck.arrange(app) } }
     }
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */
@@ -60,8 +75,11 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
         data.syncAccount()
     }
 
-    /** While on screen: the account once a minute. */
-    suspend fun followAccount(): Nothing = data.followAccount()
+    /** While on screen: the account once a minute, and its kept searches. */
+    suspend fun followAccount(): Nothing = coroutineScope {
+        launch { data.followSearches() }
+        data.followAccount()
+    }
 
     /** Pull to refresh, or the button in the settings. */
     fun refresh() {

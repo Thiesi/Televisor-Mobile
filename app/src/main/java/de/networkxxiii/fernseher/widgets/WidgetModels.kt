@@ -47,7 +47,8 @@ data class NowWidgetModel(
 }
 
 /** A planned airing in the "my picks" widget. */
-data class PickItem(val event: Long, val title: String, val channel: String, val start: Instant, val end: Instant) {
+/** One planned airing: [event] the airing (its page opens), [pick] the pick it is for (what ✕ removes). */
+data class PickItem(val event: Long, val title: String, val channel: String, val start: Instant, val end: Instant, val pick: Long = event) {
     fun onAir(now: Instant) = !start.isAfter(now) && end.isAfter(now)
 }
 
@@ -87,7 +88,7 @@ data class PicksWidgetModel(
                 val start = o.start ?: return@mapNotNull null
                 val end = o.end?.takeIf { it.isAfter(now) } ?: return@mapNotNull null
                 val slug = o.channels.firstOrNull().orEmpty()
-                PickItem(o.event ?: a.event, a.title, names[slug] ?: slug, start, end)
+                PickItem(o.event ?: a.event, a.title, names[slug] ?: slug, start, end, pick = a.event)
             }.sortedBy { it.start }
             val mediathek = plan.assignments.count { it.option?.kind == "mediathek" }
             return PicksWidgetModel(now, State.Ready, items, mediathek)

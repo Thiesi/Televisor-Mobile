@@ -16,6 +16,9 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
@@ -62,6 +65,24 @@ class AccountSync(
 ) {
     private val lock = Mutex()
 
+    private val _dropped = MutableStateFlow(readDropped())
+
+    /**
+     * Picks added on this device that no longer fitted into the planner when the account's picks came
+     * in (it had filled up meanwhile, perhaps by a kept search): the planner says so until [droppedSeen].
+     */
+    val dropped: StateFlow<List<Long>> = _dropped.asStateFlow()
+
+    fun droppedSeen() = noteDropped(emptyList())
+
+    private fun readDropped(): List<Long> =
+        prefs?.getString(K_DROPPED, null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
+
+    private fun noteDropped(list: List<Long>) {
+        _dropped.value = list
+        prefs?.edit()?.apply { if (list.isEmpty()) remove(K_DROPPED) else putString(K_DROPPED, list.joinToString(",")) }?.apply()
+    }
+
     @Volatile private var memory: SyncBase? = null
 
     /** The last agreement; written outside backups with the account. */
@@ -100,7 +121,8 @@ class AccountSync(
     /** Signed out: nothing to agree on any more. */
     fun forget() {
         memory = null
-        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG, K_ME_ETAG).forEach(::remove) }?.apply()
+        _dropped.value = emptyList()
+        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG, K_ME_ETAG, K_DROPPED).forEach(::remove) }?.apply()
     }
 
     /**
@@ -131,7 +153,7 @@ class AccountSync(
     fun dirty(): Boolean = base.let { lineupDirty(it) || genresDirty(it) || planDirty(it) }
 
     /** Reads the account and brings both sides together: takes what changed there, writes what changed here. */
-    suspend fun pull() = lock.withLock {
+    suspend fun pull(): Unit = lock.withLock {
         val gen = account.generation
         val token = account.token() ?: return@withLock
         guarded {
@@ -162,10 +184,39 @@ class AccountSync(
     }
 
     /** Writes what the device changed since the last agreement. */
-    suspend fun push() = lock.withLock {
+    suspend fun push(): Unit = lock.withLock {
         val gen = account.generation
         val token = account.token() ?: return@withLock
         guarded { write(token, gen) }
+    }
+
+    /**
+     * The server changed the plan itself (a suggestion taken) and answered with it: taken in as from
+     * a read, with the device's own changes since the last agreement kept and written. [gen] is the
+     * sign-in the request was made in; another one's plan is ignored.
+     */
+    suspend fun took(plan: ApiMePlan, gen: Int): Unit = lock.withLock {
+        if (account.generation != gen) return@withLock
+        val token = account.token() ?: return@withLock
+        guarded {
+            takePlan(plan)
+            write(token, gen)
+        }
+    }
+
+    /**
+     * Takes one pick out of the account's plan (the "my picks" widget), after the device has already
+     * dropped it: no If-Match, so nothing on the website is overwritten. True when done, or nothing is
+     * left to do (signed out, or the token refused); false to try again later (offline, a server error).
+     */
+    suspend fun removePick(event: Long): Boolean = lock.withLock {
+        val gen = account.generation
+        val token = account.token() ?: return@withLock true
+        guarded {
+            val r = still(gen) { api.removePick(token, event) }
+            takePlan(r.plan)
+            write(token, gen)
+        }
     }
 
     /** Signed out or in again while a request was out: its answer belongs to another session. */
@@ -183,21 +234,29 @@ class AccountSync(
         return result
     }
 
-    /** Network and server trouble leave the difference for next time; a refused token signs out. */
-    private suspend fun guarded(block: suspend () -> Unit) {
+    /**
+     * Network and server trouble leave the difference for next time; a refused token signs out.
+     * False when it is worth trying again (offline, a server error or a malformed answer).
+     */
+    private suspend fun guarded(block: suspend () -> Unit): Boolean {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
             if (e.status == 401) account.forget()
+            // Refused for good (a 4xx other than "too many requests"): trying again won't help.
+            return e.status in 400..499 && e.status != 429
         } catch (_: IOException) {
             // Offline: next time.
+            return false
         } catch (_: SerializationException) {
             // A malformed answer: next time.
+            return false
         } catch (_: Superseded) {
             // Dropped: nothing of it touches the new session.
         }
+        return true
     }
 
     private suspend fun write(token: String, gen: Int) {
@@ -276,9 +335,11 @@ class AccountSync(
     private fun takePlan(remote: ApiMePlan) {
         val b = base
         val local = settings.picks.value
-        val merged = if (localPicks() == b.picks) Selection.decode(remote.picks) else merge(Selection.decode(b.picks), local, Selection.decode(remote.picks))
+        val (merged, dropped) = if (localPicks() == b.picks) Selection.decode(remote.picks) to emptyList()
+        else mergeCounting(Selection.decode(b.picks), local, Selection.decode(remote.picks))
         val modeChanged = localMode() != (b.mode ?: PlanMode.Balanced.code)
         settings.setPicks(merged)
+        if (dropped.isNotEmpty()) noteDropped((_dropped.value + dropped).distinct())
         if (!modeChanged) remote.mode?.let { settings.setPlanMode(PlanMode.of(it)) }
         base = b.copy(picks = canonPicks(remote.picks), mode = remote.mode, planEtag = remote.etag, meEtag = "")
     }
@@ -298,6 +359,7 @@ class AccountSync(
         private const val K_MODE = "sync_mode"
         private const val K_PLAN_ETAG = "sync_plan_etag"
         private const val K_ME_ETAG = "sync_me_etag"
+        private const val K_DROPPED = "sync_dropped"
         private const val MAX_TRIES = 3
 
         /** How long after the last change the settings are written. */
@@ -310,7 +372,10 @@ class AccountSync(
          * The picks after changes on both sides since [base]: the account's, without what the
          * device removed, with the device's stars and stars removed, then what the device added (in its order).
          */
-        fun merge(base: List<Pick>, local: List<Pick>, remote: List<Pick>): List<Pick> {
+        fun merge(base: List<Pick>, local: List<Pick>, remote: List<Pick>): List<Pick> = mergeCounting(base, local, remote).first
+
+        /** [merge], and the ids of the device's additions that didn't fit (the account's picks come first). */
+        fun mergeCounting(base: List<Pick>, local: List<Pick>, remote: List<Pick>): Pair<List<Pick>, List<Long>> {
             val baseById = base.associateBy { it.event }
             val localById = local.associateBy { it.event }
             val removed = base.map { it.event }.filter { it !in localById }.toSet()
@@ -318,7 +383,8 @@ class AccountSync(
             val kept = remote.filter { it.event !in removed }.map { p -> starred[p.event]?.let { p.copy(important = it) } ?: p }
             val have = kept.map { it.event }.toSet()
             val added = local.filter { it.event !in baseById && it.event !in have }
-            return (kept + added).take(Selection.MAX)
+            val all = kept + added
+            return all.take(Selection.MAX) to all.drop(Selection.MAX).map { it.event }
         }
     }
 }

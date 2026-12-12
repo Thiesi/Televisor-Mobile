@@ -138,7 +138,18 @@ class AccountSyncTest {
                     remote.picks = body!!["picks"]!!.jsonPrimitive.content; remote.mode = body["mode"]!!.jsonPrimitive.content; remote.planEtag = remote.next("p")
                     json(200, remote.planJson())
                 }
-            else -> MockResponse.Builder().code(404).build()
+            else -> if (request.method == "DELETE" && path.startsWith("me/plan/picks/")) {
+                // One pick out, without If-Match (M9, the widget).
+                val id = path.substringAfterLast('/').toLong()
+                val before = Selection.decode(remote.picks)
+                val removed = before.any { it.event == id }
+                if (removed) {
+                    remote.picks = Selection.encode(before.filterNot { it.event == id }); remote.planEtag = remote.next("p")
+                }
+                json(200, buildJsonObject { put("removed", removed); put("plan", remote.planJson()) })
+            } else {
+                MockResponse.Builder().code(404).build()
+            }
         }
     }
 
@@ -349,5 +360,70 @@ class AccountSyncTest {
         val remote = listOf(Pick(1), Pick(3, important = true), Pick(5), Pick(2))
         // 1 removed here; 2 starred and 3 unstarred here; 4 added here; 5 added there.
         assertEquals(listOf(Pick(3), Pick(5), Pick(2, important = true), Pick(4)), AccountSync.merge(base, local, remote))
+    }
+
+    @Test
+    fun aPickRemovedFromTheWidgetGoesWithoutOverwritingTheWebsite() = runTest {
+        agreed(picks = "3.7")
+        // Meanwhile a kept search added a pick on the server.
+        remote.websiteSetsPicks("3.7.9")
+        settings.setPicks(listOf(Pick(3)))
+        assertTrue(sync.removePick(7))
+        assertEquals(listOf("DELETE me/plan/picks/7"), calls.toList())
+        assertEquals("3.9", remote.picks)
+        assertEquals(listOf(Pick(3), Pick(9)), settings.picks.value)
+        assertFalse(sync.dirty())
+    }
+
+    @Test
+    fun aPickRemovedFromTheWidgetWaitsForTheNetwork() = runTest {
+        agreed(picks = "3.7")
+        settings.setPicks(listOf(Pick(3)))
+        remote.down = true
+        assertFalse("worth trying again", sync.removePick(7))
+        remote.down = false
+        assertTrue(sync.removePick(7))
+        assertEquals("3", remote.picks)
+        // Gone already: no error, nothing more to do.
+        assertTrue(sync.removePick(7))
+    }
+
+    @Test
+    fun aPlanTheServerChangedComesInWithTheDevicesOwnChanges() = runTest {
+        agreed(picks = "3")
+        // A suggestion taken: the server answers with its plan.
+        remote.websiteSetsPicks("3.9")
+        settings.setPicks(listOf(Pick(3), Pick(5)))
+        sync.took(de.networkxxiii.fernseher.core.api.ApiMePlan("3.9", "balanced", remote.planEtag), account.generation)
+        assertEquals(listOf(Pick(3), Pick(9), Pick(5)), settings.picks.value)
+        assertEquals("3.9.5", remote.picks)
+        assertFalse(sync.dirty())
+        // An answer for another sign-in is no news for this one.
+        calls.clear()
+        sync.took(de.networkxxiii.fernseher.core.api.ApiMePlan("1", "balanced", "\"x\""), account.generation - 1)
+        assertEquals(listOf(Pick(3), Pick(9), Pick(5)), settings.picks.value)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun picksAddedHereThatNoLongerFitAreReportedNotLost() = runTest {
+        val base = (100L until 159L).map { Pick(it) }
+        agreed(picks = Selection.encode(base))
+        // The server fills the planner to 60 (a kept search) while the device adds one of its own.
+        remote.websiteSetsPicks(Selection.encode(base + Pick(500)))
+        settings.setPicks(base + Pick(600))
+        sync.pull()
+        assertEquals(base + Pick(500), settings.picks.value)
+        assertEquals(listOf(600L), sync.dropped.value)
+        sync.droppedSeen()
+        assertTrue(sync.dropped.value.isEmpty())
+    }
+
+    @Test
+    fun mergeCountsWhatDidNotFit() {
+        val remote = (1L..60L).map { Pick(it) }
+        val (merged, dropped) = AccountSync.mergeCounting(remote.take(59), remote.take(59) + Pick(99), remote)
+        assertEquals(remote, merged)
+        assertEquals(listOf(99L), dropped)
     }
 }

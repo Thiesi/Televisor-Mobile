@@ -196,6 +196,17 @@ The owner asked for the whole "later" list to be scheduled and built, beginning 
 
 Not changed: the server re-plans all picks, so with new programme data a pick may move because another pick's airing has begun. The notice then still tells a true change of the plan, so it stays.
 
+### M9: The website's new planner pages (started 2026-12-13 on the owner's go, before M7)
+
+The website added past plans, kept searches and removing a pick in one call (release of 2026-12-12); M9 brings them to the phone. The TV has no planner, so M9 is phone-only. The server decides everything (what a kept search finds, what counts as planned before); the app shows it and maps the server's error codes to its own sentences, because those endpoints answer in English only. The station docs session confirmed the published privacy text covers all of it (2026-12-13).
+
+| Slice | Content | Done when |
+|---|---|---|
+| 9.1 | **Past plans:** the planner links to "Past plans", a page by broadcast day (previous and next day, as the website) listing what the plan put on TV or in the Mediathek that day, with "Pick again" and ✕ to take an entry out. Switching it off asks first, because it deletes everything kept; it can be switched on again. A programme planned before shows "Planned before: <day>" in lists and in the planner; on the programme page the line opens that day's past plans. The marks are asked in batches of up to 300 programmes and kept for 30 minutes. | Tests, screenshot, emulator check. *Built 2026-12-13.* |
+| 9.2 | **Kept searches:** "Keep this search" on the search screen (its words and chosen and left-out genres, hidden genres left out), signed in; a page listing the searches with their mode (add automatically / only suggest, switchable) and ✕, the suggestions with "+ Plan" and ✕ "Not interested", and what was added to the planner. The planner shows "From search „…“" on picks a search added, and a notice of new finds; opening the page marks them seen. While signed in with kept searches, the background check (8.9's, every 15 minutes, now also without the widget) reads them and notifies of each new find once, in its own channel. Also fixed: picks added on the device that no longer fit because the server filled the planner to 60 were dropped silently; the planner now says in amber how many didn't fit. | Tests, screenshots, emulator check. *Built 2026-12-13.* |
+| 9.3 | **Widget:** ✕ on a "my picks" row takes the pick out at once (widget and reminders follow) and out of the account by its own request (`DELETE /me/plan/picks/<id>`, no If-Match, so a change made on the website meanwhile is kept), retried when the network is back. Only the app's own ✕ is obeyed (a per-install secret in the intent; the widget's receiver is exported for the launcher). | Tests, screenshot, emulator check. *Built 2026-12-13.* |
+| Review | Fresh review of M9 | Pending |
+
 ### M7: Public release
 
 | Slice | Content | Done when |

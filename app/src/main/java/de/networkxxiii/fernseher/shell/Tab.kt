@@ -30,6 +30,12 @@ import kotlinx.serialization.Serializable
 /** The clip editor for a finished download. */
 @Serializable data class EditorRoute(val download: Long)
 
+/** Past plans (M9), one broadcast day ([day] as an epoch day; null for the latest with entries). Opens on top of the current tab. */
+@Serializable data class PastPlansRoute(val day: Long? = null)
+
+/** Kept searches, their suggestions and additions (M9). Opens on top of the current tab. */
+@Serializable data object KeptSearchesRoute
+
 /** The five main tabs, in the order the navigation shows them. */
 enum class Tab(val route: Any, @param:StringRes val label: Int, @param:DrawableRes val icon: Int) {
     Now(NowRoute, R.string.tab_now, R.drawable.ic_tab_now),

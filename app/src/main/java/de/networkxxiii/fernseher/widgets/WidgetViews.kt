@@ -2,6 +2,7 @@ package de.networkxxiii.fernseher.widgets
 
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
@@ -54,6 +55,17 @@ object WidgetViews {
 
     private fun programme(context: Context, id: Long, tag: String): PendingIntent = PendingIntent.getActivity(
         context, (id xor (id ushr 32)).toInt(), OpenRequest.Programme(id).intent(context, tag),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** ✕ on a "my picks" row: takes [pick] out of the planner (here at once, the account after). */
+    private fun remove(context: Context, pick: Long): PendingIntent = PendingIntent.getBroadcast(
+        context, (pick xor (pick ushr 32)).toInt(),
+        Intent(context, PicksWidgetProvider::class.java)
+            .setAction(PicksWidgetProvider.ACTION_REMOVE)
+            .setData(android.net.Uri.fromParts("pick", pick.toString(), null))
+            .putExtra(PicksWidgetProvider.EXTRA_PICK, pick)
+            .putExtra(PicksWidgetProvider.EXTRA_TOKEN, PickRemoval.token(context)),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -141,8 +153,10 @@ object WidgetViews {
             r.setViewVisibility(R.id.row_lamp, if (onAir) View.VISIBLE else View.GONE)
             r.setTextViewText(R.id.row_when, whenText)
             r.setTextViewText(R.id.row_title, item.title)
-            r.setContentDescription(R.id.row, "$whenText: ${item.title}")
-            r.setOnClickPendingIntent(R.id.row, programme(context, item.event, "widget-pick-${item.event}"))
+            r.setContentDescription(R.id.row_text, "$whenText: ${item.title}")
+            r.setOnClickPendingIntent(R.id.row_text, programme(context, item.event, "widget-pick-${item.event}"))
+            r.setContentDescription(R.id.row_remove, context.getString(R.string.widget_remove, item.title))
+            r.setOnClickPendingIntent(R.id.row_remove, remove(context, item.pick))
             views.addView(R.id.widget_rows, r)
         }
         return views

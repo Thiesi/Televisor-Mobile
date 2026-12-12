@@ -21,6 +21,10 @@ import de.networkxxiii.fernseher.planner.PlannerScreen
 import de.networkxxiii.fernseher.planner.SharedPlanScreen
 import de.networkxxiii.fernseher.guide.PickActions
 import de.networkxxiii.fernseher.guide.LocalPickActions
+import de.networkxxiii.fernseher.guide.LocalPlannedBefore
+import de.networkxxiii.fernseher.guide.PlannedBeforeMarks
+import de.networkxxiii.fernseher.planner.KeptSearchesScreen
+import de.networkxxiii.fernseher.planner.PastPlansScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -132,6 +136,8 @@ fun FernseherApp(
                 navController.navigate(ChannelRoute(opened.slug, (opened.day ?: BroadcastDay.of(data.clock.instant())).toEpochDay()))
             is OpenRequest.Shared -> navController.navigate(SharedPlanRoute(opened.code))
             is OpenRequest.ToTab -> select(opened.tab)
+            is OpenRequest.PastPlans -> navController.navigate(PastPlansRoute(opened.day?.toEpochDay())) { launchSingleTop = true }
+            is OpenRequest.KeptSearches -> navController.navigate(KeptSearchesRoute) { launchSingleTop = true }
             // Back from the sign-in: finish it, and show how it went where it was started.
             is OpenRequest.SignIn -> {
                 data.completeSignIn(opened)
@@ -142,6 +148,9 @@ fun FernseherApp(
     }
     val picked by data.picked.collectAsStateWithLifecycle()
     val pickActions = remember(picked) { PickActions(picked, data::pick) }
+    val signedIn by data.signedIn.collectAsStateWithLifecycle()
+    val marks by data.plannedBefore.collectAsStateWithLifecycle()
+    val plannedBefore = remember(signedIn, marks) { if (signedIn) PlannedBeforeMarks(marks, data.wantPlannedBefore) else null }
 
     BoxWithConstraints(
         Modifier
@@ -160,7 +169,7 @@ fun FernseherApp(
         }
         val openProgramme: (Long) -> Unit = { id -> if (wide) pane = id else navController.navigate(ProgrammeRoute(id)) }
         val screens: @Composable () -> Unit = {
-            CompositionLocalProvider(LocalPickActions provides pickActions) {
+            CompositionLocalProvider(LocalPickActions provides pickActions, LocalPlannedBefore provides plannedBefore) {
                 Screens(navController, status, now, data::refresh, select, openProgramme)
             }
         }
@@ -178,7 +187,7 @@ fun FernseherApp(
                     // The screen keeps its place in the composition whether the pane is open or not.
                     Box(Modifier.weight(1f)) { screens() }
                     pane?.let { id ->
-                        CompositionLocalProvider(LocalPickActions provides pickActions) {
+                        CompositionLocalProvider(LocalPickActions provides pickActions, LocalPlannedBefore provides plannedBefore) {
                             ProgrammePane(
                                 id, now,
                                 onStack = { paneStack = it },
@@ -186,6 +195,7 @@ fun FernseherApp(
                                 onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                                 onPlanner = { select(Tab.Planner) },
                                 onDownloads = { navController.toLibrary(DownloadsRoute) },
+                                onPast = { day -> navController.navigate(PastPlansRoute(day.toEpochDay())) },
                                 modifier = Modifier.width(paneWidth).fillMaxHeight(),
                             )
                         }
@@ -220,6 +230,7 @@ private fun ProgrammePane(
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit,
     onDownloads: () -> Unit,
+    onPast: (java.time.LocalDate) -> Unit,
     modifier: Modifier,
 ) {
     key(id) {
@@ -229,7 +240,7 @@ private fun ProgrammePane(
         DisposableEffect(store) { onDispose { store.clear() } }
         val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
         CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-            PaneNavigation(id, now, onStack, onClose, onChannel, onPlanner, onDownloads, modifier)
+            PaneNavigation(id, now, onStack, onClose, onChannel, onPlanner, onDownloads, onPast, modifier)
         }
     }
 }
@@ -243,6 +254,7 @@ private fun PaneNavigation(
     onChannel: (String, java.time.LocalDate) -> Unit,
     onPlanner: () -> Unit,
     onDownloads: () -> Unit,
+    onPast: (java.time.LocalDate) -> Unit,
     modifier: Modifier,
 ) {
     val paneNav = rememberNavController()
@@ -269,6 +281,7 @@ private fun PaneNavigation(
                     onChannel = onChannel,
                     onPlanner = onPlanner,
                     onDownloads = onDownloads,
+                    onPast = onPast,
                 )
             }
         }
@@ -330,16 +343,26 @@ private fun Screens(
                     onChannel = { slug, day -> navController.navigate(ChannelRoute(slug, day.toEpochDay())) },
                     onPlanner = { onTab(Tab.Planner) },
                     onDownloads = { navController.toLibrary(DownloadsRoute) },
+                    onPast = { day -> navController.navigate(PastPlansRoute(day.toEpochDay())) },
                 )
             }
         }
-        composable<SearchRoute> { Readable { SearchScreen(status, now, onProgramme = openProgramme, onSettings = toSettings) } }
+        composable<SearchRoute> {
+            Readable {
+                SearchScreen(
+                    status, now, onProgramme = openProgramme, onSettings = toSettings,
+                    onKeptSearches = { navController.navigate(KeptSearchesRoute) { launchSingleTop = true } },
+                )
+            }
+        }
         composable<PlannerRoute> {
             Readable {
                 PlannerScreen(
                     now,
                     onProgramme = openProgramme,
                     onGuide = { onTab(Tab.Guide) },
+                    onPast = { navController.navigate(PastPlansRoute()) { launchSingleTop = true } },
+                    onKeptSearches = { navController.navigate(KeptSearchesRoute) { launchSingleTop = true } },
                 )
             }
         }
@@ -383,6 +406,25 @@ private fun Screens(
                     onBack = { navController.popBackStack() },
                     onProgramme = openProgramme,
                     onDownloads = { navController.toLibrary(DownloadsRoute) },
+                )
+            }
+        }
+        composable<PastPlansRoute> {
+            Readable {
+                PastPlansScreen(
+                    now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = openProgramme,
+                )
+            }
+        }
+        composable<KeptSearchesRoute> {
+            Readable {
+                KeptSearchesScreen(
+                    now,
+                    onBack = { navController.popBackStack() },
+                    onProgramme = openProgramme,
+                    onSearch = { onTab(Tab.Search) },
                 )
             }
         }

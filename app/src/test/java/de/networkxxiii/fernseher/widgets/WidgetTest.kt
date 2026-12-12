@@ -100,7 +100,7 @@ class WidgetTest {
 
     private val plan = ApiPlanResult(
         listOf(
-            live(7, "Die Reise der Wale", "arte", "13:25", "14:20"),
+            live(7, "Die Reise der Wale", "arte", "13:25", "14:20", airing = 6),
             live(3, "Ein Fernsehfilm", "zdf", "12:10", "13:40"),
             live(9, "Vormittagsprogramm", "das-erste", "11:00", "12:00"), // over
             live(11, "Spielfilm am Abend", "zdf", "20:15", "21:45"),
@@ -114,7 +114,8 @@ class WidgetTest {
     @Test
     fun picksInTimeOrderWithoutTheEndedOnes() {
         val model = PicksWidgetModel.of(now, plan, names)
-        assertEquals(listOf(3L, 7L, 11L), model.items.map { it.event })
+        assertEquals(listOf(3L, 6L, 11L), model.items.map { it.event })
+        assertEquals("✕ takes out the pick, not the airing", listOf(3L, 7L, 11L), model.items.map { it.pick })
         assertTrue(model.items[0].onAir(now))
         assertEquals("ZDF", model.items[0].channel)
         assertEquals(1, model.mediathek)
@@ -231,6 +232,26 @@ class WidgetTest {
             de.networkxxiii.fernseher.shell.OpenRequest.ToTab(de.networkxxiii.fernseher.shell.Tab.Planner),
             de.networkxxiii.fernseher.shell.OpenRequest.from(app, intent),
         )
+    }
+
+    @Test
+    fun theCrossOnAPickTakesItOutOnlyWhenTheAppSentIt() {
+        val settings = de.networkxxiii.fernseher.core.data.FernseherData.get(app).settings
+        val planner = de.networkxxiii.fernseher.core.data.FernseherData.get(app).planner
+        planner.setPicked(3, true)
+        planner.setPicked(7, true)
+        fun cross(pick: Long, token: String?) = android.content.Intent(app, PicksWidgetProvider::class.java)
+            .setAction(PicksWidgetProvider.ACTION_REMOVE)
+            .putExtra(PicksWidgetProvider.EXTRA_PICK, pick)
+            .apply { token?.let { putExtra(PicksWidgetProvider.EXTRA_TOKEN, it) } }
+        PicksWidgetProvider().onReceive(app, cross(7, null))
+        PicksWidgetProvider().onReceive(app, cross(7, "guessed"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(2, settings.picks.value.size)
+        PicksWidgetProvider().onReceive(app, cross(7, PickRemoval.token(app)))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf(de.networkxxiii.fernseher.core.data.Pick(3)), settings.picks.value)
+        assertEquals("the same secret each time", PickRemoval.token(app), PickRemoval.token(app))
     }
 
     @Test

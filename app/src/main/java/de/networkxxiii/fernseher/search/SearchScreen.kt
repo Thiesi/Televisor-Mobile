@@ -75,6 +75,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import de.networkxxiii.fernseher.core.api.ApiSearch
+import de.networkxxiii.fernseher.core.api.ApiSearchMade
+import de.networkxxiii.fernseher.core.api.ApiSearches
+import de.networkxxiii.fernseher.core.data.AccountState
+import de.networkxxiii.fernseher.core.data.Done
+import de.networkxxiii.fernseher.core.data.KeptSearches
+import de.networkxxiii.fernseher.core.data.Selection
+import de.networkxxiii.fernseher.planner.say
 
 object SearchTags {
     val SCREEN = Tab.Search.screenTag
@@ -88,6 +98,12 @@ object SearchTags {
     const val ARCHIVE_LOADING = "search_archive_loading"
     const val ARCHIVE_FAILED = "search_archive_failed"
     const val ARCHIVE_RETRY = "search_archive_retry"
+    const val KEEP = "search_keep"
+    const val KEEP_BUTTON = "search_keep_button"
+    const val KEPT = "search_kept"
+    const val KEEP_DONE = "search_keep_done"
+    const val KEEP_REFUSED = "search_keep_refused"
+    const val TO_KEPT = "search_to_kept"
     val FILTER = FilterTags("search")
     fun day(d: LocalDate) = "search_day_${d.toEpochDay()}"
 }
@@ -159,6 +175,31 @@ class SearchViewModel(app: Application, private val handle: SavedStateHandle) : 
         attempt.value++
     }
 
+    val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** The kept searches as last read: whether this search is kept already. */
+    val searches: StateFlow<ApiSearches?> = data.keptSearches.latest
+
+    private val _keeping = MutableStateFlow<Keeping?>(null)
+
+    /** "Keep this search": under way, or what it came to (for the words it was asked for). */
+    val keeping: StateFlow<Keeping?> = _keeping.asStateFlow()
+
+    /** Keeps the search as it is now (its words and genres, without hidden ones), adding new matches. */
+    fun keep() {
+        if (_keeping.value is Keeping.Busy) return
+        val f = filter.value.withoutHidden(hidden.value)
+        val query = f.text.trim()
+        _keeping.value = Keeping.Busy(query)
+        viewModelScope.launch {
+            _keeping.value = when (val done = data.keptSearches.keep(query, f.chosen, f.leftOut - f.chosen)) {
+                is Done.Ok -> Keeping.Made(query, done.value)
+                is Done.No -> Keeping.Refused(query, done)
+            }
+        }
+    }
+
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
     fun filter(f: Filter) = handle.setFilter(f)
@@ -175,6 +216,23 @@ class SearchViewModel(app: Application, private val handle: SavedStateHandle) : 
     }
 }
 
+/** "Keep this search" for the words [query]. */
+sealed interface Keeping {
+    val query: String
+    data class Busy(override val query: String) : Keeping
+    data class Made(override val query: String, val made: ApiSearchMade) : Keeping
+    data class Refused(override val query: String, val no: Done.No) : Keeping
+}
+
+/** The search's "Keep this search" part (signed in or not), as the website has it above the results. */
+class KeepSearch(
+    val signedIn: Boolean,
+    val kept: ApiSearch?,
+    val keeping: Keeping?,
+    val onKeep: () -> Unit,
+    val onKeptSearches: () -> Unit,
+)
+
 /** Where an archive search is. */
 sealed interface ArchiveSearch {
     /** The archive is searched by title or episode title only. */
@@ -190,8 +248,12 @@ fun SearchScreen(
     now: Instant,
     onProgramme: (Long) -> Unit = {},
     onSettings: () -> Unit = {},
+    onKeptSearches: () -> Unit = {},
     vm: SearchViewModel = viewModel(),
 ) {
+    val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    val searches by vm.searches.collectAsStateWithLifecycle()
+    val keeping by vm.keeping.collectAsStateWithLifecycle()
     LaunchedEffect(now) { vm.follow(now) }
     val filter by vm.filter.collectAsStateWithLifecycle()
     val result by vm.result.collectAsStateWithLifecycle()
@@ -204,6 +266,13 @@ fun SearchScreen(
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     SearchContent(filter, result, names, genres, status, now, onFilter = vm::filter, onProgramme = onProgramme, hidden = hidden, onSettings = onSettings,
         past = past, onPast = vm::showPast, archive = archive, onRetry = vm::retry,
+        keep = KeepSearch(
+            signedIn,
+            searches?.searches?.let { KeptSearches.same(it, filter.text, filter.chosen - hidden, filter.leftOut - hidden) },
+            keeping,
+            vm::keep,
+            onKeptSearches,
+        ),
     )
 }
 
@@ -227,6 +296,7 @@ fun SearchContent(
     onPast: (Boolean) -> Unit = {},
     archive: ArchiveSearch? = null,
     onRetry: () -> Unit = {},
+    keep: KeepSearch? = null,
 ) {
     val lang = uiLanguage()
     val shownFilter = filter.withoutHidden(hidden)
@@ -271,6 +341,7 @@ fun SearchContent(
                 FilterPanel(shownFilter, genres.filter { it.filter && it.code !in hidden }, onFilter, SearchTags.FILTER)
                 if (result != null) HiddenNote(result.hidden, hidden, genres, onSettings, Modifier.testTag(SearchTags.HIDDEN))
                 if (past) ArchiveSearchState(archive, first, lang, today, onRetry)
+                if (!past && keep != null && shownFilter.words.isNotEmpty()) KeepSearchPart(keep, filter.text.trim())
                 if (result != null && result.matching > 0) {
                     val shown = result.programmes.size
                     val moreNote = if (past) R.plurals.search_more_past else R.plurals.search_more
@@ -313,6 +384,48 @@ fun SearchContent(
                         .testTag(SearchTags.EMPTY),
                 )
             }
+        }
+    }
+}
+
+/**
+ * The website's `.keep-search` (`web.autopick`): kept already ("✓ Kept search: …"), "Keep this search"
+ * with what it would do, or, signed out, that it could be kept. After keeping, what the first check did.
+ */
+@Composable
+private fun KeepSearchPart(keep: KeepSearch, query: String) {
+    Column(Modifier.testTag(SearchTags.KEEP), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+        val result = keep.keeping?.takeIf { it.query == query }
+        when {
+            !keep.signedIn -> Text(stringResource(R.string.kept_keep_signed_out), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+            keep.kept != null -> {
+                Text(
+                    "✓ " + stringResource(if (keep.kept.mode == ApiSearch.SUGGEST) R.string.kept_is_kept_suggest else R.string.kept_is_kept_add),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StationColors.Text,
+                    modifier = Modifier.testTag(SearchTags.KEPT),
+                )
+                StationButton(stringResource(R.string.kept_title) + " ▸", keep.onKeptSearches, Modifier.testTag(SearchTags.TO_KEPT), kind = ButtonKind.Ghost)
+            }
+            result !is Keeping.Made -> {
+                StationButton(
+                    stringResource(R.string.kept_keep), keep.onKeep, Modifier.testTag(SearchTags.KEEP_BUTTON),
+                    kind = ButtonKind.Secondary, enabled = result !is Keeping.Busy,
+                )
+                Text(stringResource(R.string.kept_keep_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+            }
+        }
+        when (result) {
+            is Keeping.Made -> if (!result.made.existing) {
+                val made = result.made
+                Notice(
+                    stringResource(R.string.kept_made, made.added.toString(), made.offered.toString()) +
+                        if (made.full > 0) " " + stringResource(R.string.kept_made_full, Selection.MAX.toString(), made.full.toString()) else "",
+                    Modifier.fillMaxWidth().testTag(SearchTags.KEEP_DONE),
+                )
+            }
+            is Keeping.Refused -> Notice(result.no.say(), Modifier.fillMaxWidth().testTag(SearchTags.KEEP_REFUSED), warning = true)
+            else -> Unit
         }
     }
 }

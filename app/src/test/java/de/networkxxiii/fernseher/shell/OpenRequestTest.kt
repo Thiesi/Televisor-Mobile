@@ -92,6 +92,11 @@ class OpenRequestTest {
         // Nothing readable to take over: just the planner.
         assertEquals(OpenRequest.ToTab(Tab.Planner), read("$site/planner?p="))
         assertEquals(OpenRequest.ToTab(Tab.Planner), read("$site/planner?p=@@"))
+        assertEquals(OpenRequest.PastPlans(LocalDate.of(2026, 12, 8)), read("$site/planner/past?d=2026-12-08"))
+        assertEquals(OpenRequest.PastPlans(null), read("$site/planner/past"))
+        assertEquals(OpenRequest.PastPlans(null), read("$site/planner/past?d=gestern"))
+        assertEquals(OpenRequest.KeptSearches, read("$site/planner/searches"))
+        assertEquals(OpenRequest.KeptSearches, OpenRequest.from(ApplicationProvider.getApplicationContext(), OpenRequest.KeptSearches.intent(ApplicationProvider.getApplicationContext())))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read("$site/?t=2026-12-09T20:00"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read(site))
         // Pages the app doesn't have, other hosts and plain http stay out.

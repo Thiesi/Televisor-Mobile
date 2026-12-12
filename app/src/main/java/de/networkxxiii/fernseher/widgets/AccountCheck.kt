@@ -14,15 +14,19 @@ import de.networkxxiii.fernseher.core.api.ApiPlanResult
 import de.networkxxiii.fernseher.core.data.AccountState
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.reminders.ReminderWorker
+import de.networkxxiii.fernseher.planner.KeptSearchNotifications
+import android.content.pm.PackageManager
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps the "my picks" widget in step with the account while the app is closed (M8.9): reads the
- * account every 15 minutes (Android's shortest period), and once more a little after a planned airing
- * ends, when the server takes the watched pick out. Unchanged, the answer is an empty 304. Only while
- * signed in with that widget on a home screen; otherwise nothing runs.
+ * Keeps the device in step with the account while the app is closed: reads the account every 15
+ * minutes (Android's shortest period). For the "my picks" widget (M8.9) also once more a little after
+ * a planned airing ends, when the server takes the watched pick out; for kept searches (M9) also their
+ * finds, telling of new ones (the picks they added come with the account). Unchanged, each answer is
+ * an empty 304. Only while signed in with that widget on a home screen or with kept searches (on a
+ * phone: the TV has no planner); otherwise nothing runs.
  */
 object AccountCheck {
     const val PERIODIC = "account-check"
@@ -34,13 +38,24 @@ object AccountCheck {
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     private fun needed(context: Context): Boolean =
-        Widgets.picksPlaced(context) && FernseherData.get(context).account.state.value is AccountState.SignedIn
+        FernseherData.get(context).account.state.value is AccountState.SignedIn && (Widgets.picksPlaced(context) || searches(context))
+
+    /** Kept searches to look after: the account has some, and this is a phone. */
+    private fun searches(context: Context): Boolean =
+        FernseherData.get(context).keptSearches.has.value && !context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     /** Starts or stops the checks, as needed now; calling it again keeps the running schedule. */
     fun arrange(context: Context) {
         if (!needed(context)) return stop(context)
         val request = PeriodicWorkRequestBuilder<AccountCheckWorker>(15, TimeUnit.MINUTES).setConstraints(online).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /** The last "my picks" widget went: the checks stay only for kept searches, without the one after an airing. */
+    fun widgetGone(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(AFTER_AIRING)
+        val signedIn = FernseherData.get(context).account.state.value is AccountState.SignedIn
+        if (!signedIn || !searches(context)) stop(context)
     }
 
     fun stop(context: Context) {
@@ -60,7 +75,7 @@ object AccountCheck {
     /** Sets the check after the next airing of [plan] (replacing the one set before). */
     fun afterAiring(context: Context, plan: ApiPlanResult, now: Instant) {
         val at = nextAfterAiring(plan, now)
-        if (at == null || !needed(context)) return
+        if (at == null || !needed(context) || !Widgets.picksPlaced(context)) return
         val request = OneTimeWorkRequestBuilder<AccountCheckWorker>()
             .setInitialDelay(Duration.between(now, at).toMillis(), TimeUnit.MILLISECONDS)
             .setConstraints(online)
@@ -79,6 +94,14 @@ object AccountCheck {
         if (shown() != before) {
             Widgets.update(context)
             ReminderWorker.update(context)
+        }
+        if (searches(context)) {
+            data.keptSearches.check()?.let { found ->
+                // Each find is told once; the notification lists all that are still new.
+                if (data.keptSearches.untold(found).isNotEmpty()) {
+                    KeptSearchNotifications.show(context, (found.suggestions + found.added).filter { it.new }, data.clock.instant())
+                }
+            }
         }
         // The server may have refused the token: signed out, nothing is left to check.
         if (!needed(context)) stop(context)
