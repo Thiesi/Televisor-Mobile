@@ -1,6 +1,10 @@
 package de.networkxxiii.fernseher
 
 import android.app.Application
+import androidx.work.WorkManager
+import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.planner.KeptSearchNotifications
+import de.networkxxiii.fernseher.widgets.PickRemoval
 import de.networkxxiii.fernseher.core.data.SyncWorker
 import de.networkxxiii.fernseher.reminders.ReminderNotifications
 import de.networkxxiii.fernseher.reminders.ReminderWorker
@@ -19,7 +23,16 @@ class FernseherApplication : Application() {
             Widgets.update(context)
         }
         ReminderNotifications.createChannel(this)
+        connectAccount(this)
         connectTv()
+    }
+}
+
+/** Signed out: removals from the widget still to send, and the notice of new finds, were that account's. */
+fun connectAccount(app: Application) {
+    FernseherData.afterSignOut = {
+        WorkManager.getInstance(app).cancelAllWorkByTag(PickRemoval.TAG)
+        KeptSearchNotifications.cancel(app)
     }
 }
 

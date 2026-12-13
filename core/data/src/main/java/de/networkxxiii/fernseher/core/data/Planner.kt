@@ -217,7 +217,8 @@ class Planner(
             // With picks added or removed as well, a pick may have moved for one of them, which is no
             // news: then only an airing the new data moved or dropped counts. An airing missing from the
             // device's data (not synced yet) counts as dropped: rather a notice too many than one lost.
-            if (old != null && !PlanChanges.samePicks(old.key, plan.key)) {
+            // A plan kept on the device without a removed pick (no stamp) counts as other picks too.
+            if (old != null && (old.epg == null || !PlanChanges.samePicks(old.key, plan.key))) {
                 found = found.filter { c -> airingStart(c.was ?: c.event) != c.from }
             }
             note(found, plan)
@@ -272,6 +273,25 @@ class Planner(
             last?.let { CurrentPlan.Known(it) } ?: CurrentPlan.Unknown
         } catch (_: SerializationException) {
             last?.let { CurrentPlan.Known(it) } ?: CurrentPlan.Unknown
+        }
+    }
+
+    /**
+     * A pick about to go where there may be no network (the widget's ✕): the stored plan, if it is the
+     * one of the picks now, is kept without it, so the widget still draws the rest offline. It is marked
+     * as not the server's plan for those picks (no programme data stamp), so it is asked again online.
+     */
+    suspend fun keepStoredWithout(event: Long) {
+        val r = request.first() ?: return
+        val rest = r.copy(picks = r.picks.filterNot { it.event == event })
+        if (rest.picks.size == r.picks.size) return
+        withContext(NonCancellable + Dispatchers.IO) {
+            val last = store.load()?.takeIf { it.key == keyOf(r) } ?: return@withContext
+            val result = last.result.copy(
+                assignments = last.result.assignments.filterNot { it.event == event },
+                conflicts = last.result.conflicts.filterNot { event in it },
+            )
+            store.save(SavedPlan(keyOf(rest), result, last.at, epg = null))
         }
     }
 

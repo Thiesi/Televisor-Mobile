@@ -123,6 +123,7 @@ class FernseherData(
             accountSync.forget()
             keptSearches.forget()
             plannedBefore.forget()
+            afterSignOut()
         }
     }
 
@@ -149,6 +150,9 @@ class FernseherData(
 
     companion object {
         @Volatile private var instance: FernseherData? = null
+
+        /** The app's own part of a sign-out (its queued account work, its notifications), set at start. */
+        @Volatile var afterSignOut: () -> Unit = {}
 
         fun get(context: Context): FernseherData = instance ?: synchronized(this) {
             instance ?: create(context.applicationContext).also { instance = it }

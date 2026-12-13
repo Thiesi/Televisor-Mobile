@@ -249,7 +249,11 @@ class WidgetTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(2, settings.picks.value.size)
         PicksWidgetProvider().onReceive(app, cross(7, PickRemoval.token(app)))
-        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val until = System.currentTimeMillis() + 5_000
+        while (settings.picks.value.size > 1 && System.currentTimeMillis() < until) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
         assertEquals(listOf(de.networkxxiii.fernseher.core.data.Pick(3)), settings.picks.value)
         assertEquals("the same secret each time", PickRemoval.token(app), PickRemoval.token(app))
     }

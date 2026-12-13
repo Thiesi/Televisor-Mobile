@@ -14,6 +14,7 @@ import java.time.ZoneOffset
 import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -59,6 +60,8 @@ class PlansTest {
     @Volatile private var newOffer = true
     @Volatile private var searchesVersion = 1
     @Volatile private var down = false
+    @Volatile private var noSearches = false
+    @Volatile private var hold: java.util.concurrent.CountDownLatch? = null
 
     private fun searches() = """{"searches":[{"id":4,"query":"Tatort","genres":"","leave_out":"","mode":"suggest","created":"2026-12-12T10:00:00Z","checked":null}],
         "suggestions":[{"id":21,"search":4,"query":"Tatort","state":"suggested","new":$newOffer,"in_plan":false,
@@ -86,8 +89,8 @@ class PlansTest {
                         "entries":[{"id":5,"pick":3,"start":"2026-12-12T19:15:00Z","end":"2026-12-12T20:45:00Z","reason":"rerun","event":null}]}""")
                     "PUT me/past-plans/settings" -> MockResponse(code = 200, body = """{"enabled":false}""")
                     "DELETE me/past-plans/entries/5" -> MockResponse(code = 204)
-                    "GET me/planned-before" -> MockResponse(code = 200, body = """{"events":{"9":"2026-11-30T19:15:00Z"}}""")
-                    "GET me/searches" -> {
+                    "GET me/planned-before" -> hold?.await(5, java.util.concurrent.TimeUnit.SECONDS).let { MockResponse(code = 200, body = """{"events":{"9":"2026-11-30T19:15:00Z"}}""") }
+                    "GET me/searches" -> if (noSearches) MockResponse(code = 200, body = """{"searches":[]}""") else {
                         val etag = "\"s$searchesVersion\""
                         if (request.headers["If-None-Match"] == etag) MockResponse(code = 304)
                         else MockResponse.Builder().code(200).addHeader("ETag", etag).body(searches()).build()
@@ -179,6 +182,33 @@ class PlansTest {
         before.want(listOf(9L))
         withTimeout(5_000) { while (before.marks.value.isEmpty()) delay(20) }
         assertEquals(2, calls.size)
+    }
+
+    @Test
+    fun anAnswerToMarksAskedBeforePastPlansChangedIsDropped(): Unit = runBlocking {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        hold = latch
+        before.want(listOf(9L))
+        withTimeout(5_000) { while (calls.isEmpty()) delay(20) }
+        // Past plans switched off while the request is out.
+        before.forget()
+        latch.countDown()
+        delay(300)
+        assertTrue(before.marks.value.isEmpty())
+        hold = null
+        before.want(listOf(9L))
+        withTimeout(5_000) { while (before.marks.value.isEmpty()) delay(20) }
+        assertEquals("asked again", 2, calls.size)
+    }
+
+    @Test
+    fun withoutKeptSearchesTheyAreStillReadNowAndThen(): Unit = runBlocking {
+        noSearches = true
+        val following = launch(Dispatchers.Default) { kept.follow(Duration.ofMillis(5)) }
+        // A search kept on the website shows, though less often than with searches.
+        withTimeout(5_000) { while (calls.count { it == "GET me/searches" } < 2) delay(5) }
+        following.cancel()
+        assertFalse(kept.has.value)
     }
 
     @Test

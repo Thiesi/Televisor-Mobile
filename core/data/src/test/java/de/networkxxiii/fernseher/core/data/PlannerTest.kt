@@ -88,6 +88,26 @@ class PlannerTest {
     }
 
     @Test
+    fun aPickTakenOutOfflineLeavesTheRestOfThePlanToDrawThenAsksAgain() = runTest {
+        planner.setPicked(1, true)
+        planner.setPicked(2, true)
+        answer = """{"assignments":[{"event":1,"title":"Tatort","reason":"as_selected",""" +
+            """"option":{"kind":"live","start":"2026-12-09T20:15:00Z","end":"2026-12-09T21:45:00Z","event":1,"channels":["das-erste"]}},""" +
+            """{"event":2,"title":"Doku","reason":"overlap","option":null}],"conflicts":[[1,2]]}"""
+        planner.current()
+        // The widget's ✕ on 2 with no network.
+        planner.keepStoredWithout(2)
+        planner.setPicked(2, false)
+        server.close()
+        val offline = planner.current() as CurrentPlan.Known
+        assertEquals(listOf(1L), offline.plan.result.assignments.map { it.event })
+        assertTrue(offline.plan.result.conflicts.isEmpty())
+        // Not the server's plan for these picks: asked again when online, and a move for the removal is no news.
+        assertEquals(null, offline.plan.epg)
+        assertTrue(planner.changes.first().isEmpty())
+    }
+
+    @Test
     fun aPickMovedForAnAddedPickIsNoNewsButADroppedAiringStillIs() = runTest {
         // The airings on the device: Tatort's stays at 20:15 in the new data, until it is dropped.
         val airings = mutableMapOf(1L to Instant.parse("2026-12-09T20:15:00Z"))

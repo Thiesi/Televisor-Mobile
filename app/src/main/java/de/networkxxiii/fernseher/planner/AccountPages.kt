@@ -1,5 +1,7 @@
 package de.networkxxiii.fernseher.planner
 
+import androidx.compose.ui.platform.LocalContext
+import de.networkxxiii.fernseher.core.data.FernseherData
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,9 +89,12 @@ fun Done.No.say(): String = when {
     offline -> stringResource(R.string.library_offline)
     code == "planner_full" -> stringResource(R.string.planner_full, Selection.MAX.toString())
     code == "too_short" -> stringResource(R.string.kept_too_short)
-    code == "too_many" -> stringResource(R.string.kept_too_many, "20")
+    code == "too_many" -> stringResource(
+        R.string.kept_too_many,
+        (FernseherData.get(LocalContext.current).keptSearches.latest.value?.maxSearches ?: 20).toString(),
+    )
     code == "not_found" -> stringResource(R.string.kept_gone)
-    code == "signed_out" -> stringResource(R.string.library_sign_in_needed)
+    code == "signed_out" -> stringResource(R.string.account_sign_in_needed)
     else -> stringResource(R.string.library_failed)
 }
 
