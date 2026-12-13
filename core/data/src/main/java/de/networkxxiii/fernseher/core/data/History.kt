@@ -72,6 +72,9 @@ class PlannedBefore(
     private val lock = Any()
     private var generation = -1
 
+    // Counts forget(): an answer to a batch asked before it is out of date.
+    private var epoch = 0
+
     // Ids asked, with when; ids still to ask.
     private val asked = HashMap<Long, Instant>()
     private val pending = LinkedHashSet<Long>()
@@ -93,6 +96,7 @@ class PlannedBefore(
 
     /** Past plans changed (an entry removed, the switch): every mark is asked again when next shown. */
     fun forget() = synchronized(lock) {
+        epoch++
         asked.clear()
         _marks.value = emptyMap()
     }
@@ -110,14 +114,14 @@ class PlannedBefore(
     private suspend fun drain() {
         while (true) {
             delay(gather.toMillis())
-            val (batch, gen) = synchronized(lock) {
+            val (batch, gen, asOf) = synchronized(lock) {
                 val b = pending.take(FernseherApi.PLANNED_BEFORE_MAX)
                 if (b.isEmpty()) {
                     job = null
                     return
                 }
                 pending.removeAll(b.toSet())
-                b to generation
+                Triple(b, generation, epoch)
             }
             val token = account.token()
             val found = if (token == null) null else try {
@@ -133,6 +137,10 @@ class PlannedBefore(
             }
             synchronized(lock) {
                 if (account.generation != gen || generation != gen) return@synchronized
+                if (epoch != asOf) {
+                    batch.forEach { asked.remove(it) }
+                    return@synchronized
+                }
                 if (found == null) {
                     // Not answered: asked again when next shown.
                     batch.forEach { asked.remove(it) }

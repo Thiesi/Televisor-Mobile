@@ -92,8 +92,12 @@ class KeptSearches(
      * them [every] so often, so the planner's notice and chips follow what the server's checks find.
      */
     suspend fun follow(every: Duration = FOLLOW_EVERY): Nothing {
+        var round = 0
         while (true) {
-            if (account.state.value is AccountState.SignedIn && (has.value || latest.value == null)) check()
+            // Without kept searches, less often: one kept on the website meanwhile still shows.
+            val due = has.value || latest.value == null || round % WITHOUT_EVERY == 0
+            if (account.state.value is AccountState.SignedIn && due) check()
+            round++
             delay(every.toMillis())
         }
     }
@@ -179,6 +183,9 @@ class KeptSearches(
     }
 
     companion object {
+        /** Without kept searches, [follow] reads them every this many rounds. */
+        const val WITHOUT_EVERY = 10
+
         private const val K_HAS = "searches_has"
         private const val K_TOLD = "searches_told"
 

@@ -20,7 +20,7 @@ import kotlin.math.max
 object WidgetViews {
     private const val FRAME_DP = 42f
     private const val NOW_ROW_DP = 62f
-    private const val PICK_ROW_DP = 46f
+    private const val PICK_ROW_DP = 49f // the ✕ is a 48 dp target, plus the line
     private const val FOOTER_DP = 19f
 
     /** The app's language ("de" or "en"), as the screens' `uiLanguage()`. */

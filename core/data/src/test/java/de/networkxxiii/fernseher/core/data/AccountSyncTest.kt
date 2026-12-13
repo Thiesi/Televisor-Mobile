@@ -389,6 +389,18 @@ class AccountSyncTest {
     }
 
     @Test
+    fun aPickRemovedFromTheWidgetAndPickedAgainBeforeTheNetworkStays() = runTest {
+        agreed(picks = "3.7")
+        settings.setPicks(listOf(Pick(3)))
+        // Offline the ✕ waits; meanwhile 7 is picked again in the app.
+        settings.setPicks(listOf(Pick(3), Pick(7)))
+        assertTrue(sync.removePick(7))
+        assertTrue(calls.toString(), calls.none { it.startsWith("DELETE") })
+        assertEquals("3.7", remote.picks)
+        assertEquals(listOf(Pick(3), Pick(7)), settings.picks.value)
+    }
+
+    @Test
     fun aPlanTheServerChangedComesInWithTheDevicesOwnChanges() = runTest {
         agreed(picks = "3")
         // A suggestion taken: the server answers with its plan.

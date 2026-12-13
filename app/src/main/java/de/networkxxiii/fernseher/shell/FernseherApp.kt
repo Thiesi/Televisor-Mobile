@@ -136,7 +136,12 @@ fun FernseherApp(
                 navController.navigate(ChannelRoute(opened.slug, (opened.day ?: BroadcastDay.of(data.clock.instant())).toEpochDay()))
             is OpenRequest.Shared -> navController.navigate(SharedPlanRoute(opened.code))
             is OpenRequest.ToTab -> select(opened.tab)
-            is OpenRequest.PastPlans -> navController.navigate(PastPlansRoute(opened.day?.toEpochDay())) { launchSingleTop = true }
+            // An open past-plans page keeps its day: the link's day replaces it.
+            is OpenRequest.PastPlans -> navController.navigate(PastPlansRoute(opened.day?.toEpochDay())) {
+                if (navController.currentBackStackEntry?.destination?.hasRoute<PastPlansRoute>() == true) {
+                    popUpTo<PastPlansRoute> { inclusive = true }
+                }
+            }
             is OpenRequest.KeptSearches -> navController.navigate(KeptSearchesRoute) { launchSingleTop = true }
             // Back from the sign-in: finish it, and show how it went where it was started.
             is OpenRequest.SignIn -> {

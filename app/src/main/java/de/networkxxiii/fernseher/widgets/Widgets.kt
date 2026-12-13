@@ -225,7 +225,11 @@ class PicksWidgetProvider : StationWidgetProvider() {
         if (intent.action == ACTION_REMOVE) {
             val pick = intent.getLongExtra(EXTRA_PICK, -1L)
             // The receiver is exported (for the launcher): only the app's own ✕ carries its secret.
-            if (pick >= 0 && intent.getStringExtra(EXTRA_TOKEN) == PickRemoval.token(context)) PickRemoval.remove(context.applicationContext, pick)
+            if (pick >= 0 && intent.getStringExtra(EXTRA_TOKEN) == PickRemoval.token(context)) {
+                // Kept alive until the device's part is written (null when not called by the system).
+                val pending: PendingResult? = goAsync()
+                PickRemoval.remove(context.applicationContext, pick) { pending?.finish() }
+            }
             return
         }
         super.onReceive(context, intent)
@@ -250,27 +254,41 @@ class PicksWidgetProvider : StationWidgetProvider() {
  */
 object PickRemoval {
     private const val WORK = "remove-pick-"
+
+    /** All removals still to send: cancelled at sign-out, as they belong to that sign-in. */
+    const val TAG = "remove-pick"
     const val KEY_PICK = "pick"
 
-    /** The app's own secret for the widget's ✕ intents. */
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The app's own secret for the widget's ✕ intents (made once; two drawings at once agree on it). */
+    @Synchronized
     fun token(context: Context): String {
         val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
         prefs.getString("remove_token", null)?.let { return it }
         val token = java.util.UUID.randomUUID().toString()
-        prefs.edit { putString("remove_token", token) }
+        prefs.edit(commit = true) { putString("remove_token", token) }
         return token
     }
 
-    fun remove(context: Context, pick: Long) {
+    /** Takes [pick] out here at once and out of the account when online; [done] when the device's part is. */
+    fun remove(context: Context, pick: Long, done: () -> Unit = {}) {
         val data = FernseherData.get(context)
         // The settings change on the main thread, as everywhere (the sync reads them there).
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            data.planner.setPicked(pick, false)
-            Widgets.update(context)
-            de.networkxxiii.fernseher.reminders.ReminderWorker.update(context)
+        scope.launch {
+            try {
+                // Offline the widget still draws the rest of the plan.
+                data.planner.keepStoredWithout(pick)
+                data.planner.setPicked(pick, false)
+                Widgets.update(context)
+                de.networkxxiii.fernseher.reminders.ReminderWorker.update(context)
+            } finally {
+                done()
+            }
         }
         if (data.account.state.value !is de.networkxxiii.fernseher.core.data.AccountState.SignedIn) return
         val request = OneTimeWorkRequestBuilder<PickRemovalWorker>()
+            .addTag(TAG)
             .setInputData(androidx.work.workDataOf(KEY_PICK to pick))
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
             .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)

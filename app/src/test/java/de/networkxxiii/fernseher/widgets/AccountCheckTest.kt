@@ -194,4 +194,22 @@ class AccountCheckTest {
         AccountCheck.widgetGone(app)
         assertEquals(1, work(AccountCheck.PERIODIC).size)
     }
+
+    @Test
+    fun aSignOutDropsTheWidgetsRemovalsStillToSendAndTheNoticeOfNewFinds() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        PickRemoval.remove(app, 7)
+        val removals = { WorkManager.getInstance(app).getWorkInfosByTag(PickRemoval.TAG).get().filter { !it.state.isFinished } }
+        assertEquals(1, removals().size)
+        val offer = de.networkxxiii.fernseher.core.api.ApiOffer(
+            21, 4, "Tatort", de.networkxxiii.fernseher.core.api.ApiOffer.SUGGESTED, new = true,
+            event = de.networkxxiii.fernseher.core.api.ApiEvent(9, "zdf", at("20:15"), at("21:45"), "Tatort"),
+        )
+        de.networkxxiii.fernseher.planner.KeptSearchNotifications.show(app, listOf(offer), now)
+        val notifications = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        assertEquals(1, notifications.allNotifications.size)
+        FernseherData.get(app).account.forget()
+        assertTrue("sent with another sign-in's token otherwise", removals().isEmpty())
+        assertTrue(notifications.allNotifications.isEmpty())
+    }
 }

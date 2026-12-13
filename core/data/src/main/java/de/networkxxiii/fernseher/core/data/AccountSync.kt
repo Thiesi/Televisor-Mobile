@@ -212,6 +212,8 @@ class AccountSync(
     suspend fun removePick(event: Long): Boolean = lock.withLock {
         val gen = account.generation
         val token = account.token() ?: return@withLock true
+        // Picked again on the device meanwhile: the removal is withdrawn (the sync carries the pick).
+        if (settings.picks.value.any { it.event == event }) return@withLock true
         guarded {
             val r = still(gen) { api.removePick(token, event) }
             takePlan(r.plan)

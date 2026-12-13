@@ -219,7 +219,7 @@ fun PastPlansContent(
 @Composable
 fun <T> ShelfLine(shelf: Shelf<T>, onReload: () -> Unit) {
     when (shelf) {
-        Shelf.SignedOut -> TestCard(stringResource(R.string.library_sign_in_needed), Modifier.fillMaxWidth().testTag(AccountPageTags.SIGNED_OUT))
+        Shelf.SignedOut -> TestCard(stringResource(R.string.account_sign_in_needed), Modifier.fillMaxWidth().testTag(AccountPageTags.SIGNED_OUT))
         Shelf.Loading -> Text("…", style = MonoSmall, color = StationColors.TextMuted)
         is Shelf.Failed -> {
             Notice(stringResource(if (shelf.offline) R.string.library_offline else R.string.library_failed), Modifier.fillMaxWidth(), warning = true)
