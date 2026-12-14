@@ -301,6 +301,7 @@
     <string name="library_downloading">Downloading to Televisor… (%1$s)</string>
     <string name="library_stream_only">Only available as a stream; download not supported yet.</string>
     <string name="library_sign_in_needed">Downloads and playback through Televisor need a sign-in (under Settings).</string>
+    <string name="library_not_allowed">Downloads and clips aren\'t enabled for your account.</string>
     <string name="account_sign_in_needed">This needs a sign-in (under Settings).</string>
     <string name="library_offline">No connection to Televisor.</string>
     <string name="library_failed">That didn\'t work just now. Please try again later.</string>

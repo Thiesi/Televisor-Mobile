@@ -52,12 +52,14 @@ fun AccountSection(modifier: Modifier = Modifier, onDownloads: (() -> Unit)? = n
     val state by data.account.state.collectAsStateWithLifecycle()
     val working by data.account.working.collectAsStateWithLifecycle()
     val problem by data.account.problem.collectAsStateWithLifecycle()
+    // Downloads and clips only for an account with their grant.
+    val downloads by data.library.allowed.collectAsStateWithLifecycle()
     AccountContent(
         state, working, problem, modifier,
         onSignIn = { signIn(context, data) },
         onSignOut = data::signOut,
-        onDownloads = onDownloads,
-        onClips = onClips,
+        onDownloads = onDownloads.takeIf { downloads },
+        onClips = onClips.takeIf { downloads },
     )
 }
 

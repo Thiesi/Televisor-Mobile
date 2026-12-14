@@ -50,6 +50,8 @@ class AccountSyncTest {
         var down = false
         var whileAnswering: () -> Unit = {}
         var refuseToken = false
+        /** The account's grant for downloads; null: a server from before the field. */
+        var downloads: Boolean? = null
 
         fun next(prefix: String) = "\"$prefix${++version}\""
         fun lineupJson() = buildJsonObject { put("spec", lineup?.let(::JsonPrimitive) ?: JsonNull); put("etag", lineupEtag) }
@@ -107,7 +109,7 @@ class AccountSyncTest {
         return when ("${request.method} $path") {
             "GET me" -> {
                 // Made from the content, as the server does: the same settings again have the same etag again.
-                val etag = "\"me-${listOf(remote.lineup, remote.genres, remote.picks, remote.mode).hashCode()}\""
+                val etag = "\"me-${listOf(remote.lineup, remote.genres, remote.picks, remote.mode, remote.downloads).hashCode()}\""
                 if (request.headers["If-None-Match"] == etag) {
                     notModified++
                     MockResponse.Builder().code(304).addHeader("ETag", etag).build()
@@ -115,6 +117,7 @@ class AccountSyncTest {
                     json(200, buildJsonObject {
                         put("user", buildJsonObject { put("name", "Ada"); put("email", "a@example.org") })
                         put("lineup", remote.lineupJson()); put("hidden_genres", remote.genresJson()); put("plan", remote.planJson())
+                        remote.downloads?.let { put("downloads", it) }
                     }).newBuilder().addHeader("ETag", etag).build()
                 }
             }
@@ -351,6 +354,43 @@ class AccountSyncTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun theAccountsGrantForDownloadsComesWithItsSettings() = runTest {
+        // A server from before the grant says nothing: no downloads.
+        agreed()
+        assertFalse(sync.downloads.value)
+        remote.downloads = true
+        sync.pull()
+        assertTrue(sync.downloads.value)
+        // Taken away on the station's side.
+        remote.downloads = false
+        sync.pull()
+        assertFalse(sync.downloads.value)
+    }
+
+    @Test
+    fun aDownloadRefusedForWantOfTheGrantHidesThemAndTheAccountIsReadInFull() = runTest {
+        remote.downloads = true
+        agreed()
+        sync.pull()
+        assertEquals(1, notModified)
+        sync.downloadsRefused()
+        assertFalse(sync.downloads.value)
+        // The account is read again without its etag: its own answer counts, whatever it was before.
+        sync.pull()
+        assertEquals(1, notModified)
+        assertTrue(sync.downloads.value)
+    }
+
+    @Test
+    fun signingOutForgetsTheGrant() = runTest {
+        remote.downloads = true
+        agreed()
+        assertTrue(sync.downloads.value)
+        account.forget()
+        assertFalse(sync.downloads.value)
     }
 
     @Test

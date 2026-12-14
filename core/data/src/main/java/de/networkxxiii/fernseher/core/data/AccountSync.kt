@@ -3,6 +3,7 @@ package de.networkxxiii.fernseher.core.data
 import kotlinx.coroutines.delay
 import java.time.Duration
 import android.content.SharedPreferences
+import androidx.annotation.VisibleForTesting
 import de.networkxxiii.fernseher.core.api.ApiException
 import de.networkxxiii.fernseher.core.api.ApiJson
 import de.networkxxiii.fernseher.core.api.ApiMe
@@ -83,6 +84,39 @@ class AccountSync(
         prefs?.edit()?.apply { if (list.isEmpty()) remove(K_DROPPED) else putString(K_DROPPED, list.joinToString(",")) }?.apply()
     }
 
+    private val _downloads = MutableStateFlow(prefs?.getBoolean(K_DOWNLOADS, false) ?: false)
+
+    /**
+     * Whether the account may download to Televisor and cut clips: a grant the station gives by hand
+     * (the account's `downloads`). False signed out, and until the account has said so.
+     */
+    val downloads: StateFlow<Boolean> = _downloads.asStateFlow()
+
+    // Whether [downloads] is the account's answer: an app from before the field had read the account
+    // already and would be told "unchanged" (304), so it reads it once in full.
+    private fun downloadsKnown() = prefs?.contains(K_DOWNLOADS) ?: memoryKnown
+
+    @Volatile private var memoryKnown = false
+
+    private fun noteDownloads(allowed: Boolean) {
+        _downloads.value = allowed
+        memoryKnown = true
+        prefs?.edit()?.putBoolean(K_DOWNLOADS, allowed)?.apply()
+    }
+
+    /**
+     * The server refused a download or clip for want of the grant (taken away meanwhile): they go
+     * from the screens at once, and the next read of the account takes its full answer.
+     */
+    fun downloadsRefused() {
+        noteDownloads(false)
+        base = base.copy(meEtag = "")
+    }
+
+    /** For tests: the account's grant as if read. */
+    @VisibleForTesting
+    fun setDownloads(allowed: Boolean) = noteDownloads(allowed)
+
     @Volatile private var memory: SyncBase? = null
 
     /** The last agreement; written outside backups with the account. */
@@ -111,6 +145,7 @@ class AccountSync(
 
     /** After signing in: the account's settings are the device's now, and the agreement. */
     fun remember(me: ApiMe) {
+        noteDownloads(me.downloads)
         base = SyncBase(
             me.lineup.spec.orEmpty(), me.lineup.etag,
             canonGenres(me.hiddenGenres.genres), me.hiddenGenres.etag,
@@ -122,7 +157,9 @@ class AccountSync(
     fun forget() {
         memory = null
         _dropped.value = emptyList()
-        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG, K_ME_ETAG, K_DROPPED).forEach(::remove) }?.apply()
+        _downloads.value = false
+        memoryKnown = false
+        prefs?.edit()?.apply { listOf(K_LINEUP, K_LINEUP_ETAG, K_GENRES, K_GENRES_ETAG, K_PICKS, K_MODE, K_PLAN_ETAG, K_ME_ETAG, K_DROPPED, K_DOWNLOADS).forEach(::remove) }?.apply()
     }
 
     /**
@@ -158,8 +195,10 @@ class AccountSync(
         val token = account.token() ?: return@withLock
         guarded {
             // Unchanged there since the agreement (304): only what changed here is left to write.
-            when (val fetched = still(gen) { api.me(token, base.meEtag.ifEmpty { null }) }) {
+            val etag = base.meEtag.ifEmpty { null }?.takeIf { downloadsKnown() }
+            when (val fetched = still(gen) { api.me(token, etag) }) {
                 is Fetched.Fresh -> {
+                    noteDownloads(fetched.body.downloads)
                     takeLineup(fetched.body.lineup)
                     takeGenres(fetched.body.hiddenGenres)
                     takePlan(fetched.body.plan)
@@ -362,6 +401,7 @@ class AccountSync(
         private const val K_PLAN_ETAG = "sync_plan_etag"
         private const val K_ME_ETAG = "sync_me_etag"
         private const val K_DROPPED = "sync_dropped"
+        private const val K_DOWNLOADS = "account_downloads"
         private const val MAX_TRIES = 3
 
         /** How long after the last change the settings are written. */

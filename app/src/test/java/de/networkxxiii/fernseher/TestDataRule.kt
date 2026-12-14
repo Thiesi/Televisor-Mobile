@@ -26,6 +26,8 @@ class TestDataRule(
     private val seed: suspend CacheDao.() -> Unit = FRESH,
     /** Signed in with this app token, if given. */
     private val token: String? = null,
+    /** Signed in: whether the account has the grant for downloads and clips. */
+    private val downloads: Boolean = true,
     /** The API's address; by default one that refuses connections. */
     private val apiUrl: () -> HttpUrl = { "http://127.0.0.1:9/api/v1/".toHttpUrl() },
 ) : ExternalResource() {
@@ -39,14 +41,14 @@ class TestDataRule(
             .setTransactionExecutor(Runnable::run)
             .build()
         runBlocking { db.cache().seed() }
-        FernseherData.install(
-            FernseherData(
-                db,
-                FernseherApi(OkHttpClient(), apiUrl()),
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                vault = TokenVault.Memory().apply { token?.let(::save) },
-            ),
+        val data = FernseherData(
+            db,
+            FernseherApi(OkHttpClient(), apiUrl()),
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            vault = TokenVault.Memory().apply { token?.let(::save) },
         )
+        if (token != null) data.accountSync.setDownloads(downloads)
+        FernseherData.install(data)
     }
 
     override fun after() {

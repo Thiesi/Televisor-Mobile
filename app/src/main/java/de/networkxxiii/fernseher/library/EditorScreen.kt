@@ -178,6 +178,7 @@ fun EditorContent(
         when (film) {
             Film.Loading -> Text("…", style = MonoSmall, color = StationColors.TextMuted)
             Film.Missing -> TestCard(stringResource(R.string.editor_missing), Modifier.fillMaxWidth().testTag(EditorTags.MISSING))
+            Film.NotAllowed -> TestCard(stringResource(R.string.library_not_allowed), Modifier.fillMaxWidth().testTag(LibraryTags.NOT_ALLOWED))
             is Film.Failed -> {
                 Notice(film.no.text(), Modifier.fillMaxWidth(), warning = true)
                 StationButton(stringResource(R.string.library_retry), onRetry, kind = ButtonKind.Secondary)

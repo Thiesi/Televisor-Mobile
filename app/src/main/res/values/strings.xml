@@ -311,6 +311,7 @@
     <string name="library_downloading">Wird in Televisor geladen … (%1$s)</string>
     <string name="library_stream_only">Nur als Stream verfügbar; Herunterladen geht dafür noch nicht.</string>
     <string name="library_sign_in_needed">Herunterladen und Abspielen über Televisor brauchen eine Anmeldung (unter Optionen).</string>
+    <string name="library_not_allowed">Downloads und Ausschnitte sind für dein Konto nicht freigeschaltet.</string>
     <string name="account_sign_in_needed">Dafür brauchst du eine Anmeldung (unter Optionen).</string>
     <string name="library_offline">Keine Verbindung zu Televisor.</string>
     <string name="library_failed">Das ging gerade nicht. Bitte später noch einmal versuchen.</string>

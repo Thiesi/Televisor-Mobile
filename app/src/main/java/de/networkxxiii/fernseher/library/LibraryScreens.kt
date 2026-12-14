@@ -71,6 +71,7 @@ object LibraryTags {
     const val STORAGE = "library_storage"
     const val EMPTY = "library_empty"
     const val SIGNED_OUT = "library_signed_out"
+    const val NOT_ALLOWED = "library_not_allowed"
     const val PROBLEM = "library_problem"
     const val REFRESH = "library_refresh"
     const val RELOAD = "library_reload"
@@ -157,7 +158,7 @@ fun DownloadsContent(
         item(key = "head") {
             Head(stringResource(R.string.library_downloads), onBack) {
                 list?.let { Storage(it, lang) }
-                StationButton(stringResource(R.string.library_clips) + " ▸", onClips, Modifier.testTag(LibraryTags.TO_CLIPS), kind = ButtonKind.Ghost)
+                if (shelf !is Shelf.NotAllowed) StationButton(stringResource(R.string.library_clips) + " ▸", onClips, Modifier.testTag(LibraryTags.TO_CLIPS), kind = ButtonKind.Ghost)
             }
         }
         val listed = list?.downloads.orEmpty().map { it.id }.toSet()
@@ -223,8 +224,10 @@ fun ClipsContent(
     LazyColumn(Modifier.fillMaxSize().testTag(LibraryTags.CLIPS)) {
         item(key = "head") {
             Head(stringResource(R.string.library_clips), onBack) {
-                Text(stringResource(R.string.library_clips_intro), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
-                StationButton(stringResource(R.string.library_downloads) + " ▸", onDownloads, Modifier.testTag(LibraryTags.TO_DOWNLOADS), kind = ButtonKind.Ghost)
+                if (shelf !is Shelf.NotAllowed) {
+                    Text(stringResource(R.string.library_clips_intro), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                    StationButton(stringResource(R.string.library_downloads) + " ▸", onDownloads, Modifier.testTag(LibraryTags.TO_DOWNLOADS), kind = ButtonKind.Ghost)
+                }
             }
         }
         val listed = list?.clips.orEmpty().map { it.id }.toSet()
@@ -299,6 +302,8 @@ private fun <T> ShelfState(shelf: Shelf<T>, problem: Problem?, empty: Boolean, e
         problem?.let { Notice(it.no.text(), Modifier.fillMaxWidth().testTag(LibraryTags.PROBLEM), warning = true) }
         when (shelf) {
             Shelf.SignedOut -> TestCard(stringResource(R.string.library_sign_in_needed), Modifier.fillMaxWidth().testTag(LibraryTags.SIGNED_OUT))
+            // The grant was taken away while the page was open (it is not offered without it).
+            Shelf.NotAllowed -> TestCard(stringResource(R.string.library_not_allowed), Modifier.fillMaxWidth().testTag(LibraryTags.NOT_ALLOWED))
             Shelf.Loading -> Text("…", style = MonoSmall, color = StationColors.TextMuted)
             is Shelf.Failed -> {
                 Notice(
@@ -311,7 +316,7 @@ private fun <T> ShelfState(shelf: Shelf<T>, problem: Problem?, empty: Boolean, e
             }
             is Shelf.Ready -> if (empty) TestCard(stringResource(emptyText), Modifier.fillMaxWidth().testTag(LibraryTags.EMPTY))
         }
-        if (shelf !is Shelf.SignedOut) Box(Modifier.fillMaxWidth().height(1.dp).background(StationColors.Line))
+        if (shelf !is Shelf.SignedOut && shelf !is Shelf.NotAllowed) Box(Modifier.fillMaxWidth().height(1.dp).background(StationColors.Line))
     }
 }
 

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import de.networkxxiii.fernseher.core.api.ApiDownloadList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -40,6 +41,9 @@ class LibraryTest {
     @Volatile private var refuse = false
     @Volatile private var down = false
     @Volatile private var notModified = 0
+    @Volatile private var noGrant = false
+    @Volatile private var refusedGrant = 0
+    private val allowed = MutableStateFlow(true)
 
     private fun list() = """{"downloads":[{"id":7,"media":501,"title":"Tatort","quality":"hd","status":"$status","bytes_done":10,"bytes_total":100}],"used":100,"quota":1000,"free":null}"""
 
@@ -51,6 +55,10 @@ class LibraryTest {
                 calls += "${request.method} $path${request.url.query?.let { "?$it" } ?: ""}"
                 if (refuse) return MockResponse(code = 401, body = """{"error":{"status":401,"message":"Signed out","code":"token"}}""")
                 if (down) return MockResponse(code = 502, body = "<html>Bad Gateway</html>")
+                if (noGrant) return MockResponse(
+                    code = 403,
+                    body = """{"error":{"status":403,"message":"Downloads and clips need an extra grant, which the station gives by hand.","code":"no_downloads"}}""",
+                )
                 assertEquals("Bearer tok", request.headers["Authorization"])
                 return when {
                     request.method == "GET" && path.endsWith("/me/downloads") -> {
@@ -71,7 +79,7 @@ class LibraryTest {
         server.start()
         val api = FernseherApi(OkHttpClient(), server.url("/api/v1/"))
         account = Account(api, Settings(), vault, null, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC))
-        library = Library(api, account, every = Duration.ofMillis(50))
+        library = Library(api, account, allowed, { refusedGrant++ }, every = Duration.ofMillis(50))
     }
 
     @After
@@ -176,6 +184,65 @@ class LibraryTest {
         val no = library.link("de", 7, save = false) as Done.No
         assertEquals("not_downloaded", no.code)
         assertEquals("Der Film ist noch nicht heruntergeladen.", no.message)
+    }
+
+    @Test
+    fun withoutTheGrantNothingIsAsked() = runBlocking {
+        allowed.value = false
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) { assertEquals(Shelf.NotAllowed, library.downloads("de").first { it !is Shelf.Loading }) }
+        }
+        val no = library.start("de", 501, "hd", 3) as Done.No
+        assertEquals(Library.NO_DOWNLOADS, no.code)
+        assertTrue(calls.toString(), calls.isEmpty())
+        assertEquals(0, refusedGrant)
+    }
+
+    @Test
+    fun theGrantTakenAwayMidSessionIsToldAndTheListGoes() = runBlocking {
+        status = "done"
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                library.downloads("de").first { shelf ->
+                    if (shelf is Shelf.Ready) {
+                        // Taken away on the station's side: the server refuses the next action.
+                        noGrant = true
+                        val no = library.delete("de", 7) as Done.No
+                        assertEquals(Library.NO_DOWNLOADS, no.code)
+                        assertEquals(1, refusedGrant)
+                        // What the app then does with the account's answer.
+                        allowed.value = false
+                    }
+                    shelf is Shelf.NotAllowed
+                }
+            }
+        }
+        // Told once: the refused action doesn't load the list again (it would only be refused too).
+        assertEquals(1, refusedGrant)
+        assertEquals(calls.toString(), 1, calls.count { it.startsWith("GET") })
+        assertTrue(account.state.value is AccountState.SignedIn)
+    }
+
+    @Test
+    fun aStoredFilesLinkRefusedInThePlayerIsToldOnlyInItsOwnSignIn() {
+        val generation = library.generation
+        library.fileRefused(generation)
+        assertEquals(1, refusedGrant)
+        account.forget()
+        library.fileRefused(generation)
+        assertEquals(1, refusedGrant)
+    }
+
+    @Test
+    fun aListRefusedForWantOfTheGrantSaysNotAllowedNotFailed() = runBlocking {
+        noGrant = true
+        withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+                val first = library.downloads("de").first { it !is Shelf.Loading }
+                assertEquals(Shelf.NotAllowed, first)
+            }
+        }
+        assertEquals(1, refusedGrant)
     }
 
     @Test
