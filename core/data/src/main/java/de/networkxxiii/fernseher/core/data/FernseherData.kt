@@ -105,8 +105,22 @@ class FernseherData(
     /** Every channel as shown or hidden, for the settings. */
     val lineupRows: Flow<List<LineupRow>> = combine(guide.channels, settings.lineupSpec, Lineup::arrange)
 
-    /** Downloads to Televisor and clips, signed in (M8.5). */
-    val library = Library(api, account)
+    /**
+     * Downloads to Televisor and clips, signed in (M8.5), with the account's grant for them: refused
+     * for want of it, they go from the screens and the account is read again.
+     */
+    val library = Library(api, account, accountSync.downloads, {
+        accountSync.downloadsRefused()
+        // Read again at most once a minute: should the account ever claim the grant while the
+        // downloads are still refused, the lists would otherwise open and be refused over and over.
+        val at = android.os.SystemClock.elapsedRealtime()
+        if (lastGrantRead == 0L || at - lastGrantRead >= GRANT_READ_EVERY_MS) {
+            lastGrantRead = at
+            syncAccount()
+        }
+    })
+
+    @Volatile private var lastGrantRead = 0L
 
     /** The "Planned before" marks of programmes on screen, signed in (M9). */
     val plannedBefore = PlannedBefore(api, account, clock, { scope })
@@ -149,6 +163,9 @@ class FernseherData(
     ) { lineup, hidden, key, epg -> listOf(lineup, hidden, key, epg) }.distinctUntilChanged()
 
     companion object {
+        /** How often a refused download makes the account be read again, at most. */
+        private const val GRANT_READ_EVERY_MS = 60_000L
+
         @Volatile private var instance: FernseherData? = null
 
         /** The app's own part of a sign-out (its queued account work, its notifications), set at start. */

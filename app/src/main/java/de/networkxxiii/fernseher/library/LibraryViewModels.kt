@@ -5,13 +5,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.navigation.toRoute
 import de.networkxxiii.fernseher.core.api.ApiClip
 import de.networkxxiii.fernseher.core.api.ApiClipList
 import de.networkxxiii.fernseher.core.api.ApiDownload
 import de.networkxxiii.fernseher.core.api.ApiDownloadList
+import de.networkxxiii.fernseher.core.data.AccountState
 import de.networkxxiii.fernseher.core.data.ClipTimes
 import de.networkxxiii.fernseher.core.data.Done
 import de.networkxxiii.fernseher.core.data.FernseherData
@@ -68,7 +71,8 @@ class LibraryActions(private val scope: CoroutineScope, private val library: Lib
             try {
                 when (val done = call()) {
                     is Done.Ok -> then(done.value)
-                    is Done.No -> _problem.value = Problem(about, done)
+                    // Refused for want of the grant: no warning, the downloads and clips just go.
+                    is Done.No -> if (done.code != Library.NO_DOWNLOADS) _problem.value = Problem(about, done)
                 }
             } finally {
                 _busy.value -= about
@@ -149,6 +153,9 @@ sealed interface EditorProblem {
 sealed interface Film {
     data object Loading : Film
     data object Missing : Film
+
+    /** The account may not (any more) use downloads and clips. */
+    data object NotAllowed : Film
     data class Failed(val no: Done.No) : Film
     data class Ready(val download: ApiDownload, val url: String) : Film
 }
@@ -192,13 +199,53 @@ class EditorViewModel(app: Application, private val handle: SavedStateHandle) : 
 
     private var loading: Job? = null
 
+    // The language the film was last asked in, to ask again when the grant comes back.
+    private var lang: String? = null
+
+    init {
+        // The grant taken away while the editor is open: the film stops and goes; back again, it loads.
+        viewModelScope.launch {
+            library.allowed.collect { allowed ->
+                if (!allowed && FernseherData.get(app).account.state.value is AccountState.SignedIn) notAllowed()
+                else if (allowed && _film.value is Film.NotAllowed) {
+                    _film.value = Film.Loading
+                    lang?.let(::load)
+                }
+            }
+        }
+    }
+
+    // The sign-in the player's link was given in.
+    private var linkGeneration = 0
+
+    private fun notAllowed() {
+        loading?.cancel()
+        exo?.stop()
+        _film.value = Film.NotAllowed
+    }
+
+    // A stored file's link refused (403) under the player: without the grant (the only refusal there
+    // while the device is signed in); the account is read again to be sure.
+    private val refusals = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            val cause = error.cause
+            if (cause is HttpDataSource.InvalidResponseCodeException && cause.responseCode == 403) library.fileRefused(linkGeneration)
+        }
+    }
+
     /** Finds the film and its link, once: again only after a failure (another language changes nothing here). */
     fun load(lang: String) {
-        if (_film.value is Film.Ready || _film.value is Film.Missing || loading?.isActive == true) return
+        this.lang = lang
+        if (_film.value is Film.Ready || _film.value is Film.Missing || _film.value is Film.NotAllowed || loading?.isActive == true) return
         _film.value = Film.Loading
         loading = viewModelScope.launch {
+            val generation = library.generation
             val shelf = library.downloads(lang).first { it !is Shelf.Loading }
             val download = (shelf as? Shelf.Ready)?.value?.downloads?.firstOrNull { it.id == id }
+            if (shelf is Shelf.NotAllowed) {
+                _film.value = Film.NotAllowed
+                return@launch
+            }
             if (shelf is Shelf.Failed) {
                 _film.value = Film.Failed(Done.No(shelf.offline, shelf.message, null))
                 return@launch
@@ -209,12 +256,14 @@ class EditorViewModel(app: Application, private val handle: SavedStateHandle) : 
             }
             _film.value = when (val link = library.link(lang, id, save = false)) {
                 is Done.Ok -> {
-                    val player = exo ?: ExoPlayer.Builder(getApplication()).build().also { exo = it }
+                    val player = exo ?: ExoPlayer.Builder(getApplication()).build().also { exo = it; it.addListener(refusals) }
+                    linkGeneration = generation
                     player.setMediaItem(MediaItem.fromUri(link.value.url))
                     player.prepare()
                     Film.Ready(download, link.value.url)
                 }
-                is Done.No -> if (link.code == "not_downloaded" || link.code == "not_found" || link.code == "file_gone") Film.Missing else Film.Failed(link)
+                is Done.No -> if (link.code == Library.NO_DOWNLOADS) Film.NotAllowed
+                else if (link.code == "not_downloaded" || link.code == "not_found" || link.code == "file_gone") Film.Missing else Film.Failed(link)
             }
             (library.clips(lang).first { it !is Shelf.Loading } as? Shelf.Ready)?.let { _canSend.value = it.value.canSend }
         }
@@ -258,7 +307,7 @@ class EditorViewModel(app: Application, private val handle: SavedStateHandle) : 
                     try {
                         when (val done = library.cut(lang, id, parts, joined.value, kind.value)) {
                             is Done.Ok -> cutQueue.send(Unit)
-                            is Done.No -> _problem.value = EditorProblem.Refused(done)
+                            is Done.No -> if (done.code == Library.NO_DOWNLOADS) notAllowed() else _problem.value = EditorProblem.Refused(done)
                         }
                     } finally {
                         _cutting.value = false

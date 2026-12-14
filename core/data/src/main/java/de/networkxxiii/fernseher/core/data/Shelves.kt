@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -22,6 +24,9 @@ import kotlinx.serialization.SerializationException
 sealed interface Shelf<out T> {
     data object SignedOut : Shelf<Nothing>
     data object Loading : Shelf<Nothing>
+
+    /** Signed in, but the account may not use this part (downloads and clips without their grant). */
+    data object NotAllowed : Shelf<Nothing>
     data class Ready<T>(val value: T) : Shelf<T>
 
     /** Not loaded: [offline] without a connection, else the server's [message]; [last] what was shown before. */
@@ -35,11 +40,17 @@ sealed interface Done<out T> {
 }
 
 /**
+ * A part of the account that needs a grant: whether the account has it ([allowed], as last read), and
+ * what to do when the server says it hasn't ([refused], with the sign-in it was asked in).
+ */
+internal class Grant(val allowed: StateFlow<Boolean>, val code: String, val refused: () -> Unit)
+
+/**
  * The lists of one part of the account (the library, past plans, kept searches) and the actions on
  * them, signed in: a list loads again after each action, a few seconds after while it is [busy],
  * half a minute after a failure, and on [reload]. Signed out there is nothing.
  */
-internal class Shelves(private val account: Account, private val every: Duration) {
+internal class Shelves(private val account: Account, private val every: Duration, private val grant: Grant? = null) {
     // Bumped by each action (and by [reload]): the lists on screen load again at once.
     private val changes = MutableStateFlow(0)
 
@@ -57,10 +68,16 @@ internal class Shelves(private val account: Account, private val every: Duration
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun <T : Any> shelf(key: String, load: suspend (token: String, etag: String?) -> Fetched<T>, busy: (T) -> Boolean): Flow<Shelf<T>> =
-        account.state.map { it is AccountState.SignedIn }.distinctUntilChanged().flatMapLatest { signedIn ->
-            if (!signedIn) {
+        combine(account.state.map { it is AccountState.SignedIn }, grant?.allowed ?: flowOf(true)) { signedIn, allowed ->
+            if (!signedIn) Access.SignedOut else if (!allowed) Access.NotAllowed else Access.Open
+        }.distinctUntilChanged().flatMapLatest { access ->
+            if (access == Access.SignedOut) {
                 seen.clear()
                 flowOf<Shelf<T>>(Shelf.SignedOut)
+            } else if (access == Access.NotAllowed) {
+                // Nothing is asked: the server would refuse it.
+                seen.clear()
+                flowOf<Shelf<T>>(Shelf.NotAllowed)
             } else flow<Shelf<T>> {
                 // Per sign-in: another account's lists are never shown, even for a moment.
                 val cacheKey = "${account.generation}|$key"
@@ -88,6 +105,8 @@ internal class Shelves(private val account: Account, private val every: Duration
                     } catch (e: ApiException) {
                         failed = true
                         refused(e, generation)
+                        // No grant (taken away meanwhile): no warning, the list just goes.
+                        if (grantRefusal(e)) return@flow emit(Shelf.NotAllowed)
                         emit(Shelf.Failed(offline = false, message = e.sentence(), last = last))
                     } catch (_: IOException) {
                         failed = true
@@ -112,13 +131,15 @@ internal class Shelves(private val account: Account, private val every: Duration
     suspend fun <T> act(change: Boolean = true, call: suspend (token: String) -> T): Done<T> {
         val generation = account.generation
         val token = account.token() ?: return Done.No(offline = false, message = null, code = SIGNED_OUT)
+        if (grant != null && !grant.allowed.value) return Done.No(offline = false, message = null, code = grant.code)
         return try {
             Done.Ok(call(token)).also { if (change) changes.value++ }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
             refused(e, generation)
-            if (change) changes.value++
+            // Refused for want of the grant: nothing changed, and the lists are about to go.
+            if (change && !grantRefusal(e)) changes.value++
             Done.No(offline = false, message = e.sentence(), code = e.code)
         } catch (_: IOException) {
             Done.No(offline = true, message = null, code = null)
@@ -129,8 +150,23 @@ internal class Shelves(private val account: Account, private val every: Duration
 
     /** A refused token signs out, unless the person signed in again while the request was out. */
     private fun refused(e: ApiException, generation: Int) {
-        if (e.status == 401 && account.generation == generation) account.forget()
+        if (account.generation != generation) return
+        if (e.status == 401) account.forget()
+        // The grant was taken away: this part goes from the screens, and the account is read again.
+        if (grantRefusal(e)) grant?.refused?.invoke()
     }
+
+    private fun grantRefusal(e: ApiException) = grant != null && e.status == 403 && e.code == grant.code
+
+    /** The sign-in under way (a count), to tell later whether a refusal still belongs to it. */
+    val generation: Int get() = account.generation
+
+    /** A refusal from elsewhere (a stored file's link the player was given in sign-in [generation]). */
+    fun refusedNow(generation: Int) {
+        if (account.generation == generation && account.state.value is AccountState.SignedIn) grant?.refused?.invoke()
+    }
+
+    private enum class Access { SignedOut, NotAllowed, Open }
 
     /** The server's own sentence (from its JSON error); a proxy's page says nothing usable. */
     private fun ApiException.sentence(): String? = text.takeIf { code != null }

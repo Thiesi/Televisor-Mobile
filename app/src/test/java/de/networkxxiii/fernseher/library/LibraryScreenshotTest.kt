@@ -114,6 +114,19 @@ class LibraryScreenshotTest {
 
     @Test
     @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
+    fun notAllowed() {
+        // The grant taken away while the page was open: a plain note, no warning.
+        show {
+            DownloadsContent(
+                Shelf.NotAllowed, now, problem = null, busy = emptySet(),
+                onBack = {}, onProgramme = {}, onCut = {}, onClips = {}, onPlay = {}, onSave = {}, onRetry = {}, onDelete = {},
+            )
+        }
+        capture("library-downloads-not-allowed")
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xhdpi")
     fun editor() {
         show {
             EditorContent(

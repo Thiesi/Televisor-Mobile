@@ -18,6 +18,7 @@ import de.networkxxiii.fernseher.MainActivity
 import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.TestFixtures
 import de.networkxxiii.fernseher.account.AccountTags
+import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.programme.ProgrammeTags
 import de.networkxxiii.fernseher.shell.Tab
 import java.util.Collections
@@ -26,6 +27,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import org.junit.After
+import org.junit.Assert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,6 +49,7 @@ class LibraryTest {
     @Volatile private var downloads = DOWNLOADS
     @Volatile private var mediaDownloads = """{"downloads":[],"used":0,"quota":0}"""
     @Volatile private var down = false
+    @Volatile private var noGrant = false
     @Volatile private var cutAnswer: MockResponse = MockResponse(code = 201, body = """{"id":40,"status":"queued"}""")
 
     private val data = TestDataRule(TestFixtures.WITH_PROGRAMME, token = "tok") {
@@ -59,6 +62,12 @@ class LibraryTest {
                 fun ok(json: String, code: Int = 200) = MockResponse(code = code, body = json)
                 return when {
                     path == "/api/v1/events/3" -> ok(EVENT)
+                    // The grant taken away on the station's side: refused, and the account says so.
+                    path == "/api/v1/me" -> ok("""{"user":{"name":"Ada","email":"ada@example.org"},"downloads":${!noGrant}}""")
+                    noGrant && (path.startsWith("/api/v1/me/downloads") || path.startsWith("/api/v1/me/clips")) -> MockResponse(
+                        code = 403,
+                        body = """{"error":{"status":403,"message":"Downloads and clips need an extra grant, which the station gives by hand.","code":"no_downloads"}}""",
+                    )
                     down && path == "/api/v1/me/downloads" -> MockResponse(code = 503, body = "<html>Service Unavailable</html>")
                     path == "/api/v1/me/downloads" && request.method == "GET" ->
                         ok(if (request.url.queryParameter("media") != null) mediaDownloads else downloads)
@@ -259,6 +268,58 @@ class LibraryTest {
             // Running: no play, cut or save, but a stop; and the page says it looks again.
             assertTrue(!shown(LibraryTags.cut(7)) && !shown(LibraryTags.play(7)))
             waitForTag(LibraryTags.REFRESH)
+        }
+    }
+
+    @Test
+    fun withoutTheGrantNothingOfDownloadsIsOfferedOrAsked() {
+        noGrant = true
+        FernseherData.get(app).accountSync.setDownloads(false)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            click(Tab.Settings.navTag)
+            waitForTag(AccountTags.SIGN_OUT)
+            assertTrue(!shown(AccountTags.DOWNLOADS) && !shown(AccountTags.CLIPS))
+        }
+        val link = Intent(Intent.ACTION_VIEW, Uri.parse("https://televisor.networkxxiii.de/event/3")).setClass(app, MainActivity::class.java)
+        ActivityScenario.launch<MainActivity>(link).use {
+            waitForTag(ProgrammeTags.MEDIA)
+            shadowOf(Looper.getMainLooper()).idle()
+            // Neither the download nor the sign-in note (signed in already).
+            assertTrue(!shown(ProgrammeTags.download(77)) && !shown(ProgrammeTags.SIGN_IN_FOR_DOWNLOADS))
+        }
+        assertTrue(calls.toString(), calls.none { it.contains("/me/downloads") || it.contains("/me/clips") })
+    }
+
+    @Test
+    fun theGrantTakenAwayWhileThePageIsOpenTakesItQuietly() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            toDownloads()
+            noGrant = true
+            click(LibraryTags.delete(8))
+            // No warning: the page says the account hasn't got them, and the account is read again.
+            waitForTag(LibraryTags.NOT_ALLOWED)
+            assertTrue(!shown(LibraryTags.PROBLEM) && !shown(LibraryTags.download(7)))
+            waitFor { calls.contains("GET /api/v1/me") }
+            Assert.assertFalse(FernseherData.get(app).library.allowed.value)
+            // Back in the settings, the way there is gone.
+            it.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            waitForTag(AccountTags.SIGN_OUT)
+            assertTrue(!shown(AccountTags.DOWNLOADS))
+        }
+    }
+
+    @Test
+    fun theGrantTakenAwayWhileTheEditorIsOpenStopsTheFilm() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            toDownloads()
+            click(LibraryTags.cut(7))
+            waitForTag(EditorTags.start(0))
+            noGrant = true
+            compose.onNodeWithTag(EditorTags.start(0)).performTextReplacement("1:00")
+            compose.onNodeWithTag(EditorTags.end(0)).performTextReplacement("2:00")
+            click(EditorTags.CUT)
+            waitForTag(LibraryTags.NOT_ALLOWED)
+            assertTrue(!shown(EditorTags.PLAYER))
         }
     }
 

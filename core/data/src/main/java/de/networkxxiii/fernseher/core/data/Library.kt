@@ -11,18 +11,30 @@ import de.networkxxiii.fernseher.core.api.Fetched
 import de.networkxxiii.fernseher.core.api.FernseherApi
 import java.time.Duration
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Downloads to Televisor and clips (M8.5), the person's own, as on the website's pages: the lists
  * (polled every few seconds while something is being downloaded, cut or sent, as the pages refresh
- * themselves) and what can be done with them. Signed out there is nothing.
+ * themselves) and what can be done with them. Signed out there is nothing, and so without the grant
+ * for downloads ([allowed], the account's `downloads`): the lists are [Shelf.NotAllowed] and nothing is
+ * asked. When the server refuses for want of it (taken away meanwhile), [refused] is told.
  */
 class Library(
     private val api: FernseherApi,
     private val account: Account,
+    /** The account's grant for downloads and clips, as last read. */
+    val allowed: StateFlow<Boolean>,
+    refused: () -> Unit,
     private val every: Duration = POLL,
 ) {
-    private val shelves = Shelves(account, every)
+    private val shelves = Shelves(account, every, Grant(allowed, NO_DOWNLOADS, refused))
+
+    /** The sign-in under way (a count): a player notes it with the link it was given. */
+    val generation: Int get() = shelves.generation
+
+    /** A stored file's link, given in sign-in [generation], was refused (403) where only the status is seen: in a player. */
+    fun fileRefused(generation: Int) = shelves.refusedNow(generation)
 
     /** The person's downloads, of the Mediathek entries [media] only if given (the programme page). */
     fun downloads(lang: String, media: List<Long>? = null): Flow<Shelf<ApiDownloadList>> =
@@ -70,6 +82,9 @@ class Library(
 
         /** How soon a list that couldn't be loaded tries again. */
         val RETRY: Duration = Shelves.RETRY
+
+        /** The server's code for "this account has no grant for downloads" (403). */
+        const val NO_DOWNLOADS = "no_downloads"
 
         /** At most this many parts per clip, as the server takes them. */
         const val MAX_PARTS = 20

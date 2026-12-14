@@ -229,6 +229,9 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
     /** Downloads to Televisor of this programme's Mediathek entries (M8.5), signed in. */
     val actions = LibraryActions(viewModelScope, data.library)
 
+    /** Whether the account may download to Televisor (its grant), as last read. */
+    val downloadsAllowed: StateFlow<Boolean> = data.library.allowed
+
     val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.account.state.value is AccountState.SignedIn)
 
@@ -321,6 +324,8 @@ fun ProgrammeScreen(
     }
     // The person's downloads of these Mediathek entries, while signed in (they look again while one runs).
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
+    // Signed in without the grant for downloads: nothing of them on the page (not even the sign-in note).
+    val allowed by vm.downloadsAllowed.collectAsStateWithLifecycle()
     val mediaIds = (details as? Details.Loaded)?.detail?.media.orEmpty().take(6).map { it.id }
     val downloadFlow = remember(lang, mediaIds, signedIn) {
         if (signedIn && mediaIds.isNotEmpty()) vm.downloads(lang, mediaIds) else flowOf(Shelf.SignedOut)
@@ -335,7 +340,7 @@ fun ProgrammeScreen(
         else -> emptyList()
     }.groupBy { it.media }
     ProgrammeContent(
-        downloads = MediaDownloads(
+        downloads = if (signedIn && !allowed) null else MediaDownloads(
             signedIn = signedIn,
             have = have,
             busy = downloadBusy,

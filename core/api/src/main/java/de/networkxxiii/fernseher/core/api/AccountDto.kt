@@ -38,13 +38,18 @@ data class ApiMeGenres(val genres: String? = null, val etag: String = "")
 @Serializable
 data class ApiMePlan(val picks: String = "", val mode: String? = null, val etag: String = "")
 
-/** `GET me`: the account's synced settings; null where the account has none of its own (its default). */
+/**
+ * `GET me`: the account's synced settings; null where the account has none of its own (its default).
+ * [downloads]: whether the account may download to Televisor and cut clips (a grant the station gives
+ * by hand); missing counts as not.
+ */
 @Serializable
 data class ApiMe(
     val user: ApiUser = ApiUser(),
     val lineup: ApiMeLineup = ApiMeLineup(),
     @SerialName("hidden_genres") val hiddenGenres: ApiMeGenres = ApiMeGenres(),
     val plan: ApiMePlan = ApiMePlan(),
+    val downloads: Boolean = false,
 )
 
 @Serializable

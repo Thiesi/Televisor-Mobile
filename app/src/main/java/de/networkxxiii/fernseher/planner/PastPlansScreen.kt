@@ -225,7 +225,8 @@ fun <T> ShelfLine(shelf: Shelf<T>, onReload: () -> Unit) {
             Notice(stringResource(if (shelf.offline) R.string.library_offline else R.string.library_failed), Modifier.fillMaxWidth(), warning = true)
             StationButton(stringResource(R.string.library_retry), onReload, Modifier.testTag(AccountPageTags.RELOAD), kind = ButtonKind.Secondary)
         }
-        is Shelf.Ready -> Unit
+        // Past plans and kept searches need no grant beyond the sign-in.
+        is Shelf.Ready, Shelf.NotAllowed -> Unit
     }
 }
 
