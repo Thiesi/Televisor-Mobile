@@ -2,6 +2,7 @@ package de.networkxxiii.fernseher.account
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ object AccountTags {
     const val CLIPS = "account_clips"
     const val WORKING = "account_working"
     const val PROBLEM = "account_problem"
+    const val PRIVACY = "account_privacy"
 }
 
 /** The NETWORK XXIII account in the settings: optional; signing in adds the sync with the website. */
@@ -60,7 +62,19 @@ fun AccountSection(modifier: Modifier = Modifier, onDownloads: (() -> Unit)? = n
         onSignOut = data::signOut,
         onDownloads = onDownloads.takeIf { downloads },
         onClips = onClips.takeIf { downloads },
+        onPrivacy = { openPrivacy(context) },
     )
+}
+
+/** The privacy page's section on the app, in the app's language, in the browser. */
+private fun openPrivacy(context: Context) {
+    val intent = Intent(Intent.ACTION_VIEW, context.getString(R.string.account_privacy_url).toUri())
+    if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No browser: nothing to open it with.
+    }
 }
 
 /** Opens the sign-in in a Custom Tab (the browser's own, with its saved sign-in); dark, like the app. */
@@ -92,6 +106,7 @@ fun AccountContent(
     onSignOut: () -> Unit = {},
     onDownloads: (() -> Unit)? = null,
     onClips: (() -> Unit)? = null,
+    onPrivacy: () -> Unit = {},
 ) {
     Column(modifier.testTag(AccountTags.SECTION), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
@@ -130,6 +145,8 @@ fun AccountContent(
                 Text(stringResource(R.string.account_sign_in_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
             }
         }
+        // What the app and Televisor keep, signed in or not: the privacy page covers the app since 2026-12-15.
+        StationButton(stringResource(R.string.account_privacy) + " ↗", onPrivacy, Modifier.testTag(AccountTags.PRIVACY), kind = ButtonKind.Ghost)
     }
 }
 

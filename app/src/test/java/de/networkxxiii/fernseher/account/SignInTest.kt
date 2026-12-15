@@ -128,6 +128,27 @@ class SignInTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun thePrivacyLinkOpensTheAppsSectionInGerman() = privacyOpens("https://NetWorkXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek")
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h1600dp")
+    fun thePrivacyLinkOpensTheAppsSectionInEnglish() = privacyOpens("https://NetWorkXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek")
+
+    private fun privacyOpens(url: String) {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor { shown(Tab.Settings.navTag) }
+            toSettings()
+            waitFor { shown(AccountTags.PRIVACY) }
+            compose.onNodeWithTag(AccountTags.PRIVACY).performScrollTo().performClick()
+            val opened = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, opened.action)
+            assertEquals(url, opened.dataString)
+            assertTrue(calls.isEmpty())
+        }
+    }
+
     private companion object {
         val TOKEN = """
             {"token":"tok-123","user":{"name":"Ada","email":"ada@example.org"},

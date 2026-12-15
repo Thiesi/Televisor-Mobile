@@ -219,6 +219,9 @@
     <string name="account_offline">No connection. Please try again.</string>
     <string name="account_failed">The sign-in didn\'t work. Please try again.</string>
     <string name="account_no_browser">No browser found to sign in with.</string>
+    <string name="account_privacy">Privacy</string>
+    <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
+    <string name="account_privacy_url">https://NetWorkXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek</string>
     <string name="reminders">Reminders</string>
     <string name="reminders_note">A notification comes before each picked programme the plan shows on TV, and once one it expects in the Mediathek should be there. How long before the start:</string>
     <string name="reminders_choice">Reminder before the start</string>
