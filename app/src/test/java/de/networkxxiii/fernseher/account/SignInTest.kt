@@ -110,6 +110,10 @@ class SignInTest {
             // The account's picks, after the server's first sign-in rules.
             assertEquals(listOf(Pick(3, important = true), Pick(9)), FernseherData.get(app).settings.picks.value)
 
+            // Deleting the account goes through Televisor's host to the station's page, in the browser.
+            compose.onNodeWithTag(AccountTags.DELETE).performScrollTo().performClick()
+            assertEquals("https://televisor.networkxxiii.de/app/delete-account", shadowOf(app).nextStartedActivity.dataString)
+
             compose.onNodeWithTag(AccountTags.SIGN_OUT).performScrollTo().performClick()
             waitFor { shown(AccountTags.SIGN_IN) }
             assertEquals("DELETE /api/v1/auth/token", calls.last())

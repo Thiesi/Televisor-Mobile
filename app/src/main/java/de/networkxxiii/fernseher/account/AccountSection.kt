@@ -44,6 +44,8 @@ object AccountTags {
     const val WORKING = "account_working"
     const val PROBLEM = "account_problem"
     const val PRIVACY = "account_privacy"
+    const val DELETE = "account_delete"
+    const val ADD_TELEVISOR = "account_add_televisor"
 }
 
 /** The NETWORK XXIII account in the settings: optional; signing in adds the sync with the website. */
@@ -62,13 +64,18 @@ fun AccountSection(modifier: Modifier = Modifier, onDownloads: (() -> Unit)? = n
         onSignOut = data::signOut,
         onDownloads = onDownloads.takeIf { downloads },
         onClips = onClips.takeIf { downloads },
-        onPrivacy = { openPrivacy(context) },
+        onPrivacy = { openPage(context, R.string.account_privacy_url) },
+        onDelete = { openPage(context, R.string.account_delete_url) },
+        onAddTelevisor = { openPage(context, R.string.account_add_televisor_url) },
     )
 }
 
-/** The privacy page's section on the app, in the app's language, in the browser. */
-private fun openPrivacy(context: Context) {
-    val intent = Intent(Intent.ACTION_VIEW, context.getString(R.string.account_privacy_url).toUri())
+/**
+ * A web page in the browser: the privacy page's section on the app (in the app's language), or the
+ * station's account pages for deleting the account or adding Televisor to it (through Televisor's host).
+ */
+private fun openPage(context: Context, url: Int) {
+    val intent = Intent(Intent.ACTION_VIEW, context.getString(url).toUri())
     if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)
@@ -107,6 +114,8 @@ fun AccountContent(
     onDownloads: (() -> Unit)? = null,
     onClips: (() -> Unit)? = null,
     onPrivacy: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onAddTelevisor: () -> Unit = {},
 ) {
     Column(modifier.testTag(AccountTags.SECTION), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
         Text(
@@ -137,9 +146,15 @@ fun AccountContent(
                 }
                 StationButton(stringResource(R.string.account_sign_out), onSignOut, Modifier.testTag(AccountTags.SIGN_OUT), kind = ButtonKind.Secondary)
                 Text(stringResource(R.string.account_sign_out_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                // Play: an account must be deletable from inside the app; the station's page deletes it with Televisor's data.
+                StationButton(stringResource(R.string.account_delete) + " ↗", onDelete, Modifier.testTag(AccountTags.DELETE), kind = ButtonKind.Ghost)
             }
             else -> {
                 problem?.let { ProblemNotice(it) }
+                // A station account without Televisor: its owner can add Televisor on the account page.
+                if (problem is SignInProblem.NoAccess) {
+                    StationButton(stringResource(R.string.account_add_televisor) + " ↗", onAddTelevisor, Modifier.testTag(AccountTags.ADD_TELEVISOR), kind = ButtonKind.Ghost)
+                }
                 Text(stringResource(R.string.account_note), style = MaterialTheme.typography.bodyMedium)
                 StationButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.testTag(AccountTags.SIGN_IN))
                 Text(stringResource(R.string.account_sign_in_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)

@@ -215,7 +215,7 @@
     <string name="account">Konto</string>
     <string name="account_note">Optional. Mit deinem NETWORK-XXIII-Konto gleicht Televisor Senderliste, ausgeblendete Genres und Vormerkungen mit der Website ab. Ohne Konto funktioniert alles genauso, nur auf diesem Gerät.</string>
     <string name="account_sign_in">Anmelden</string>
-    <string name="account_sign_in_note">Die Anmeldung öffnet sich im Browser. Zugang zu Televisor gibt es auf Anfrage.</string>
+    <string name="account_sign_in_note">Die Anmeldung öffnet sich im Browser.</string>
     <string name="account_working">Anmeldung wird abgeschlossen …</string>
     <string name="account_signed_in">Angemeldet als %1$s</string>
     <string name="account_signed_in_note">Senderliste, ausgeblendete Genres und Vormerkungen werden mit der Website abgeglichen.</string>
@@ -223,7 +223,7 @@
     <string name="account_sign_out_note">Die Einstellungen bleiben auf diesem Gerät.</string>
     <string name="account_cancelled">Anmeldung abgebrochen.</string>
     <string name="account_expired">Die Anmeldung hat zu lange gedauert oder wurde nicht in der App begonnen. Bitte melde dich noch einmal an.</string>
-    <string name="account_no_access">Dein NETWORK-XXIII-Konto hat keinen Zugang zu Televisor. Zugang gibt es auf Anfrage.</string>
+    <string name="account_no_access">Dein NETWORK-XXIII-Konto hat noch keinen Zugang zu Televisor. Füge Televisor in deinem Konto hinzu und melde dich dann noch einmal an.</string>
     <string name="account_disabled">Dieses Konto ist in Televisor gesperrt.</string>
     <string name="account_offline">Keine Verbindung. Bitte versuche es noch einmal.</string>
     <string name="account_failed">Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.</string>
@@ -231,6 +231,12 @@
     <string name="account_privacy">Datenschutz</string>
     <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
     <string name="account_privacy_url">https://NetWorkXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek</string>
+    <string name="account_add_televisor">Televisor hinzufügen</string>
+    <string name="account_delete">Konto löschen</string>
+    <!-- Televisor sends these on to the station's account pages: adding Televisor to an existing account,
+         and deleting the account with Televisor's data. -->
+    <string name="account_add_televisor_url" translatable="false">https://televisor.networkxxiii.de/app/add-televisor</string>
+    <string name="account_delete_url" translatable="false">https://televisor.networkxxiii.de/app/delete-account</string>
     <string name="reminders">Erinnerungen</string>
     <string name="reminders_note">Vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt, kommt eine Benachrichtigung; ebenso, sobald eine, die er in der Mediathek erwartet, dort sein dürfte. Wie lange vor Beginn:</string>
     <string name="reminders_choice">Erinnerung vor Beginn</string>
