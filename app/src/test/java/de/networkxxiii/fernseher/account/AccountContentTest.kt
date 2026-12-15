@@ -61,6 +61,7 @@ class AccountContentTest {
     @Config(qualifiers = "de")
     fun signedInTheAccountCanBeDeletedFromTheApp() {
         show(AccountState.SignedIn("Ada", "ada@example.org"))
+        count(AccountTags.CREATE).assertCountEquals(0)
         compose.onNodeWithTag(AccountTags.DELETE).performClick()
         assertEquals(listOf("delete"), opened)
         count(AccountTags.ADD_TELEVISOR).assertCountEquals(0)
@@ -74,6 +75,7 @@ class AccountContentTest {
         count(AccountTags.DELETE).assertCountEquals(0)
         count(AccountTags.ADD_TELEVISOR).assertCountEquals(0)
         compose.onNodeWithText("Die Anmeldung öffnet sich im Browser.").assertExists()
+        count(AccountTags.CREATE).assertCountEquals(1)
     }
 
     @Test

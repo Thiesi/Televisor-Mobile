@@ -37,6 +37,12 @@ sealed interface OpenRequest {
     /** The browser came back from a sign-in (`/app/callback`): its code and state, or its error. */
     data class SignIn(val code: String?, val state: String?, val error: String?) : OpenRequest
 
+    /**
+     * Back from creating an account (`/app/registered`, where the station's sign-up form returns):
+     * the app goes on with its normal sign-in, unless it is signed in already.
+     */
+    data object Registered : OpenRequest
+
     /** Past plans of one broadcast day (`/planner/past?d=`); null for the latest with entries. */
     data class PastPlans(val day: LocalDate?) : OpenRequest
 
@@ -105,7 +111,7 @@ sealed interface OpenRequest {
          * The page for a website link, as the website's own routes read it: `/event/<id>`,
          * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner`, `/planner/past?d=<date>`,
          * `/planner/searches` and the start page; and the
-         * sign-in's way back, `/app/callback`. Anything else, or another host, is null.
+         * sign-in's way back, `/app/callback`, and the sign-up's, `/app/registered`. Anything else, or another host, is null.
          */
         fun fromLink(uri: Uri): OpenRequest? {
             if (uri.scheme != "https" || uri.host != HOST) return null
@@ -117,6 +123,7 @@ sealed interface OpenRequest {
                 // A shared selection with nothing readable in it is just the planner.
                 parts == listOf("app", "callback") ->
                     SignIn(uri.getQueryParameter("code"), uri.getQueryParameter("state"), uri.getQueryParameter("error"))
+                parts == listOf("app", "registered") -> Registered
                 parts == listOf("planner", "past") -> PastPlans(date(uri.getQueryParameter("d")))
                 parts == listOf("planner", "searches") -> KeptSearches
                 parts.size == 1 && parts[0] == "planner" ->
