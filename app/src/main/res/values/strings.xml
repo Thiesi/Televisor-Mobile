@@ -228,6 +228,9 @@
     <string name="account_offline">Keine Verbindung. Bitte versuche es noch einmal.</string>
     <string name="account_failed">Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.</string>
     <string name="account_no_browser">Kein Browser für die Anmeldung gefunden.</string>
+    <string name="account_privacy">Datenschutz</string>
+    <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
+    <string name="account_privacy_url">https://NetWorkXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek</string>
     <string name="reminders">Erinnerungen</string>
     <string name="reminders_note">Vor jeder vorgemerkten Sendung, die der Plan im Fernsehen zeigt, kommt eine Benachrichtigung; ebenso, sobald eine, die er in der Mediathek erwartet, dort sein dürfte. Wie lange vor Beginn:</string>
     <string name="reminders_choice">Erinnerung vor Beginn</string>
