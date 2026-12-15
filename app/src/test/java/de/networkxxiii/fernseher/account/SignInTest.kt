@@ -153,6 +153,40 @@ class SignInTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun createAccountOpensTheSignUpThroughTelevisor() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor { shown(Tab.Settings.navTag) }
+            toSettings()
+            waitFor { shown(AccountTags.CREATE) }
+            compose.onNodeWithTag(AccountTags.CREATE).performScrollTo().performClick()
+            val opened = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, opened.action)
+            assertEquals("https://televisor.networkxxiii.de/app/register", opened.dataString)
+            assertTrue(calls.isEmpty())
+            // Opening the sign-up starts no sign-in of its own.
+            assertEquals(AccountState.SignedOut, account.state.value)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun backFromCreatingAnAccountTheSignInStarts() {
+        val back = Uri.parse("https://televisor.networkxxiii.de/app/registered")
+        ActivityScenario.launch<SignInReturnActivity>(Intent(Intent.ACTION_VIEW, back).setClass(app, SignInReturnActivity::class.java)).close()
+        val handed = shadowOf(app).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, handed.component?.className)
+        ActivityScenario.launch<MainActivity>(handed).use {
+            // The settings, with the account section, and the normal sign-in in the browser.
+            waitFor { shown(AccountTags.SIGN_IN) }
+            waitFor { shadowOf(app).peekNextStartedActivity() != null }
+            val login = shadowOf(app).nextStartedActivity.data!!
+            assertEquals("/app/login", login.path)
+            assertTrue(login.getQueryParameter("code_challenge")!!.length == 43)
+        }
+    }
+
     private companion object {
         val TOKEN = """
             {"token":"tok-123","user":{"name":"Ada","email":"ada@example.org"},

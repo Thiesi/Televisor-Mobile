@@ -96,6 +96,7 @@
                 <data android:scheme="https" />
                 <data android:host="televisor.networkxxiii.de" />
                 <data android:path="/app/callback" />
+                <data android:path="/app/registered" />
             </intent-filter>
         </activity>
         <receiver

@@ -222,6 +222,8 @@
     <string name="account_privacy">Privacy</string>
     <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
     <string name="account_privacy_url">https://NetWorkXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek</string>
+    <string name="account_create">Create account</string>
+    <string name="account_create_note">No account yet? “Create account” opens NETWORK XXIII in the browser. Once you have confirmed your email address, you choose a password, and the app goes on with signing in.</string>
     <string name="account_add_televisor">Add Televisor</string>
     <string name="account_delete">Delete account</string>
     <string name="reminders">Reminders</string>

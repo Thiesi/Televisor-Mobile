@@ -38,6 +38,7 @@ object AccountTags {
     const val SECTION = "account"
     const val SIGN_IN = "account_sign_in"
     const val SIGN_OUT = "account_sign_out"
+    const val CREATE = "account_create"
     const val SIGNED_IN = "account_signed_in"
     const val DOWNLOADS = "account_downloads"
     const val CLIPS = "account_clips"
@@ -60,7 +61,8 @@ fun AccountSection(modifier: Modifier = Modifier, onDownloads: (() -> Unit)? = n
     val downloads by data.library.allowed.collectAsStateWithLifecycle()
     AccountContent(
         state, working, problem, modifier,
-        onSignIn = { signIn(context, data) },
+        onSignIn = { startSignIn(context) },
+        onCreate = { openSignUp(context, data) },
         onSignOut = data::signOut,
         onDownloads = onDownloads.takeIf { downloads },
         onClips = onClips.takeIf { downloads },
@@ -84,9 +86,20 @@ private fun openPage(context: Context, url: Int) {
     }
 }
 
-/** Opens the sign-in in a Custom Tab (the browser's own, with its saved sign-in); dark, like the app. */
-private fun signIn(context: Context, data: FernseherData) {
-    val url = data.account.start()
+/**
+ * Opens the sign-in in a Custom Tab (the browser's own, with its saved sign-in); dark, like the app.
+ * Also where the app goes on after a new account was created.
+ */
+fun startSignIn(context: Context) {
+    val data = FernseherData.get(context)
+    openTab(context, data.account.start(), data)
+}
+
+/** The station's sign-up form for Televisor, through Televisor's own address. */
+private fun openSignUp(context: Context, data: FernseherData) = openTab(context, context.getString(R.string.account_create_url), data)
+
+/** A Custom Tab for the station's sign-in or sign-up pages; without a browser, the account section says so. */
+private fun openTab(context: Context, url: String, data: FernseherData) {
     val dark = CustomTabColorSchemeParams.Builder()
         .setToolbarColor(StationColors.Background.toArgb())
         .setNavigationBarColor(StationColors.Background.toArgb())
@@ -111,6 +124,7 @@ fun AccountContent(
     modifier: Modifier = Modifier,
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onCreate: () -> Unit = {},
     onDownloads: (() -> Unit)? = null,
     onClips: (() -> Unit)? = null,
     onPrivacy: () -> Unit = {},
@@ -156,8 +170,12 @@ fun AccountContent(
                     StationButton(stringResource(R.string.account_add_televisor) + " ↗", onAddTelevisor, Modifier.testTag(AccountTags.ADD_TELEVISOR), kind = ButtonKind.Ghost)
                 }
                 Text(stringResource(R.string.account_note), style = MaterialTheme.typography.bodyMedium)
-                StationButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.testTag(AccountTags.SIGN_IN))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.Xs)) {
+                    StationButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.testTag(AccountTags.SIGN_IN))
+                    StationButton(stringResource(R.string.account_create), onCreate, Modifier.testTag(AccountTags.CREATE), kind = ButtonKind.Secondary)
+                }
                 Text(stringResource(R.string.account_sign_in_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
+                Text(stringResource(R.string.account_create_note), style = MaterialTheme.typography.bodySmall, color = StationColors.TextMuted)
             }
         }
         // What the app and Televisor keep, signed in or not: the privacy page covers the app since 2026-12-15.

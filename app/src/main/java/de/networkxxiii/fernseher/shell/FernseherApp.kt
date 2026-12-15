@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -59,8 +60,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import de.networkxxiii.fernseher.account.startSignIn
+import de.networkxxiii.fernseher.core.data.AccountState
 import de.networkxxiii.fernseher.core.data.BroadcastDay
 import de.networkxxiii.fernseher.core.data.DataStatus
+import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.guide.ChannelScreen
 import de.networkxxiii.fernseher.guide.GuideScreen
 import de.networkxxiii.fernseher.now.NowScreen
@@ -127,6 +131,7 @@ fun FernseherApp(
     }
     // A page asked for from outside (a reminder, a website link) opens on top of the current tab; a
     // tab asked for is selected.
+    val context = LocalContext.current
     LaunchedEffect(opened) {
         when (opened) {
             null -> return@LaunchedEffect
@@ -147,6 +152,11 @@ fun FernseherApp(
             is OpenRequest.SignIn -> {
                 data.completeSignIn(opened)
                 select(Tab.Settings)
+            }
+            // Back from creating an account: on to the sign-in, which asks for the new password once.
+            is OpenRequest.Registered -> {
+                select(Tab.Settings)
+                if (FernseherData.get(context).account.state.value !is AccountState.SignedIn) startSignIn(context)
             }
         }
         onOpened()

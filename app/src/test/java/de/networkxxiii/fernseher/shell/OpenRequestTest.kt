@@ -96,6 +96,8 @@ class OpenRequestTest {
         assertEquals(OpenRequest.PastPlans(null), read("$site/planner/past"))
         assertEquals(OpenRequest.PastPlans(null), read("$site/planner/past?d=gestern"))
         assertEquals(OpenRequest.KeptSearches, read("$site/planner/searches"))
+        assertEquals(OpenRequest.Registered, read("$site/app/registered"))
+        assertEquals(OpenRequest.Registered, read("$site/app/registered?x=1"))
         assertEquals(OpenRequest.KeptSearches, OpenRequest.from(ApplicationProvider.getApplicationContext(), OpenRequest.KeptSearches.intent(ApplicationProvider.getApplicationContext())))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read("$site/?t=2026-12-09T20:00"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read(site))
