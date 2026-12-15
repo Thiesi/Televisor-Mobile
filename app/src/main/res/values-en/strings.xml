@@ -206,7 +206,7 @@
     <string name="account">Account</string>
     <string name="account_note">Optional. With your NETWORK XXIII account, Televisor keeps your line-up, hidden genres and picks in step with the website. Without one, everything works the same, on this device only.</string>
     <string name="account_sign_in">Sign in</string>
-    <string name="account_sign_in_note">Signing in opens in the browser. Access to Televisor is granted on request.</string>
+    <string name="account_sign_in_note">Signing in opens in the browser.</string>
     <string name="account_working">Finishing the sign-in …</string>
     <string name="account_signed_in">Signed in as %1$s</string>
     <string name="account_signed_in_note">Your line-up, hidden genres and picks are kept in step with the website.</string>
@@ -214,7 +214,7 @@
     <string name="account_sign_out_note">The settings stay on this device.</string>
     <string name="account_cancelled">Sign-in cancelled.</string>
     <string name="account_expired">The sign-in took too long or wasn\'t started in the app. Please sign in again.</string>
-    <string name="account_no_access">Your NETWORK XXIII account doesn\'t have access to Televisor. Access is granted on request.</string>
+    <string name="account_no_access">Your NETWORK XXIII account doesn\'t have access to Televisor yet. Add Televisor to your account, then sign in again.</string>
     <string name="account_disabled">This account is disabled in Televisor.</string>
     <string name="account_offline">No connection. Please try again.</string>
     <string name="account_failed">The sign-in didn\'t work. Please try again.</string>
@@ -222,6 +222,8 @@
     <string name="account_privacy">Privacy</string>
     <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
     <string name="account_privacy_url">https://NetWorkXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek</string>
+    <string name="account_add_televisor">Add Televisor</string>
+    <string name="account_delete">Delete account</string>
     <string name="reminders">Reminders</string>
     <string name="reminders_note">A notification comes before each picked programme the plan shows on TV, and once one it expects in the Mediathek should be there. How long before the start:</string>
     <string name="reminders_choice">Reminder before the start</string>
