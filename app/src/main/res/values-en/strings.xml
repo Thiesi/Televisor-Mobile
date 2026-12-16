@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="tagline">The TV guide without ads and without tracking.</string>
+    <string name="tagline">German public TV. Zero frelling ads, no tracking.</string>
 
     <string name="tab_now">Now</string>
     <string name="tab_guide">Guide</string>
