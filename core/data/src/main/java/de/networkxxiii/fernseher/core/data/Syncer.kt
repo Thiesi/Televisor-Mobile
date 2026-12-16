@@ -93,12 +93,14 @@ class Syncer(
             val info = (index as? Fetched.Fresh)?.body
             val days = info?.days ?: before.days.split(',').filter { it.isNotEmpty() }.map(LocalDate::parse)
 
-            val channels = api.channels(before.channelsEtag.takeIf { complete })
+            // The channels and genres are small and everything else rests on them: always read in
+            // full, never confirmed as "unchanged". A device once kept a short channel list for good
+            // that way, and every line-up it saved then left those channels out of the account.
+            val channels = api.channels()
             if (channels is Fetched.Fresh) storeChannels(channels.body)
             pause()
             val genres = LANGUAGES.associateWith { lang ->
-                val etag = if (lang == "de") before.genresEtagDe else before.genresEtagEn
-                api.genres(lang, etag.takeIf { complete }).also {
+                api.genres(lang).also {
                     if (it is Fetched.Fresh) storeGenres(lang, it.body)
                     pause()
                 }

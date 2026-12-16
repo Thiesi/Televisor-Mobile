@@ -4,6 +4,7 @@ import java.io.IOException
 import java.time.LocalDate
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
@@ -53,6 +54,8 @@ class FernseherApi(
     private val http: OkHttpClient,
     private val base: HttpUrl = PRODUCTION,
     private val userAgent: String = "Televisor-Android",
+    /** How long a GET waits before it is asked once more after a 502–504. */
+    private val retryAfter: java.time.Duration = java.time.Duration.ofSeconds(1),
 ) {
     suspend fun info(etag: String? = null): Fetched<ApiInfo> = get(url(), etag, ApiInfo.serializer())
 
@@ -303,7 +306,7 @@ class FernseherApi(
             .header("Authorization", "Bearer $token")
             .apply { if (etag != null) header("If-None-Match", etag) }
             .build()
-        val response = http.newCall(request).await()
+        val response = readOnce(request)
         return withContext(Dispatchers.IO) { response.use { read(it, strategy) } }
     }
 
@@ -314,9 +317,21 @@ class FernseherApi(
             .header("User-Agent", userAgent)
             .apply { if (etag != null) header("If-None-Match", etag) }
             .build()
-        val response = http.newCall(request).await()
+        val response = readOnce(request)
         // Reading and parsing the body is blocking work: never on the caller's (perhaps main) thread.
         return withContext(Dispatchers.IO) { response.use { read(it, strategy) } }
+    }
+
+    /**
+     * A GET, asked once more after a moment when the proxy in front of Televisor answers 502–504
+     * (its connection to Televisor dropped, or Televisor is restarting): a read is safe to repeat.
+     */
+    private suspend fun readOnce(request: Request): Response {
+        val first = http.newCall(request).await()
+        if (first.code !in GATEWAY) return first
+        first.close()
+        delay(retryAfter.toMillis())
+        return http.newCall(request).await()
     }
 
     private fun <T> read(response: Response, strategy: DeserializationStrategy<T>): Fetched<T> = when {
@@ -351,6 +366,7 @@ class FernseherApi(
         /** At most this many programmes per planned-before question. */
         const val PLANNED_BEFORE_MAX = 300
         private val JSON = "application/json".toMediaType()
+        private val GATEWAY = 502..504
     }
 }
 
