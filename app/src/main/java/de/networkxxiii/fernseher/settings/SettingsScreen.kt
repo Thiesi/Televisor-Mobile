@@ -1,6 +1,9 @@
 package de.networkxxiii.fernseher.settings
 
 import android.app.Application
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -151,6 +154,24 @@ fun SettingsContent(
         var n = 0
         rows.orEmpty().associate { r -> r.entry.key to if (r.hidden) null else ++n }
     }
+    // Pulling the page down syncs, as in Now and the guide.
+    val pull = rememberPullToRefreshState()
+    val syncing = status?.syncing == true
+    PullToRefreshBox(
+        isRefreshing = syncing,
+        onRefresh = onSync,
+        state = pull,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pull,
+                isRefreshing = syncing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = StationColors.Panel,
+                color = StationColors.Steel,
+            )
+        },
+    ) {
     LazyColumn(
         Modifier
             .fillMaxSize()
@@ -235,6 +256,7 @@ fun SettingsContent(
                 Text(stringResource(R.string.network_name), style = MonoSmall, color = StationColors.TextMuted)
             }
         }
+    }
     }
 }
 

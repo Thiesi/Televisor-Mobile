@@ -24,6 +24,7 @@
         <item quantity="other">%1$d Tage auf dem Gerät, bis %2$s</item>
     </plurals>
     <string name="sync_now">Jetzt abgleichen</string>
+    <string name="sync_pull">Zum Abgleichen die Seite nach unten ziehen.</string>
     <string name="sync_running">Wird abgeglichen …</string>
     <string name="sync_failed_offline">Der letzte Abgleich ging nicht: keine Verbindung.</string>
     <string name="sync_failed_busy">Der letzte Abgleich ging nicht: Televisor hatte zu viele Anfragen. Bitte später noch einmal versuchen.</string>

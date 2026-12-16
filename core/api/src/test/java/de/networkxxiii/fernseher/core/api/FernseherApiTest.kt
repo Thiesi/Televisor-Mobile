@@ -23,7 +23,7 @@ class FernseherApiTest {
     @Before
     fun start() {
         server.start()
-        api = FernseherApi(OkHttpClient(), server.url("/api/v1/"), userAgent = "Televisor-Android/test")
+        api = FernseherApi(OkHttpClient(), server.url("/api/v1/"), userAgent = "Televisor-Android/test", retryAfter = java.time.Duration.ZERO)
     }
 
     @After
@@ -50,6 +50,24 @@ class FernseherApiTest {
         assertEquals("Televisor-Android/test", request.headers["User-Agent"])
         assertNull("no ETag sent the first time", request.headers["If-None-Match"])
         assertNull("nothing personal: no cookie", request.headers["Cookie"])
+    }
+
+    @Test
+    fun aDroppedProxyConnectionIsAskedOnceMore() = runTest {
+        // Apache answers 502 with its HTML standby page when its connection to Televisor dropped.
+        server.enqueue(MockResponse.Builder().code(502).body("<html>standby</html>").build())
+        ok(fixture("channels.json"))
+        assertEquals(20, (api.channels() as Fetched.Fresh).body.channels.size)
+        assertEquals(2, server.requestCount)
+        // Twice in a row: an error, as before.
+        repeat(2) { server.enqueue(MockResponse.Builder().code(503).body("<html>standby</html>").build()) }
+        try {
+            api.channels()
+            fail("503 twice is an error")
+        } catch (e: ApiException) {
+            assertEquals(503, e.status)
+        }
+        assertEquals(4, server.requestCount)
     }
 
     @Test
@@ -135,7 +153,8 @@ class FernseherApiTest {
 
     @Test
     fun errorAnswersWithoutJsonStillCarryTheStatus() = runTest {
-        server.enqueue(MockResponse.Builder().code(502).body("<html>Bad gateway</html>").build())
+        // Twice: a single 502 is asked once more.
+        repeat(2) { server.enqueue(MockResponse.Builder().code(502).body("<html>Bad gateway</html>").build()) }
         try {
             api.channels()
             fail("expected an ApiException")

@@ -20,6 +20,7 @@
         <item quantity="other">%1$d days on the device, up to %2$s</item>
     </plurals>
     <string name="sync_now">Sync now</string>
+    <string name="sync_pull">Pull the page down to sync.</string>
     <string name="sync_running">Syncing …</string>
     <string name="sync_failed_offline">The last sync didn’t work: no connection.</string>
     <string name="sync_failed_busy">The last sync didn’t work: Televisor had too many requests. Please try again later.</string>

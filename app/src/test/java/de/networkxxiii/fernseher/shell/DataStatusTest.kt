@@ -1,5 +1,10 @@
 package de.networkxxiii.fernseher.shell
 
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -40,6 +45,29 @@ class FreshDataTest {
         compose.onNodeWithText("Mi 09.12. 12:00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("24 Tage auf dem Gerät, bis Do 31.12.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Mi 09.12. 12:55").performScrollTo().assertIsDisplayed()
+        // No button: the page is pulled down to sync, and says so.
+        compose.onNodeWithText("Jetzt abgleichen").assertDoesNotExist()
+        compose.onNodeWithTag(DataTags.SYNC_HINT).performScrollTo().assertTextContains("Zum Abgleichen die Seite nach unten ziehen.")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun pullingTheSettingsDownSyncs() {
+        compose.onNodeWithTag(Tab.Settings.navTag).performClick()
+        // The test's API refuses connections: the sync that the pull starts fails for want of one.
+        compose.onNodeWithTag(Tab.Settings.screenTag).performTouchInput { swipeDown() }
+        compose.onNodeWithTag(Tab.Settings.screenTag).performScrollToNode(hasTestTag(DataTags.SECTION))
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("Der letzte Abgleich ging nicht", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "en")
+    fun talkBackSyncsFromTheSection() {
+        compose.onNodeWithTag(Tab.Settings.navTag).performClick()
+        compose.onNodeWithTag(Tab.Settings.screenTag).performScrollToNode(hasTestTag(DataTags.SECTION))
+        compose.onNodeWithTag(DataTags.SECTION).performCustomAccessibilityActionWithLabel("Sync now")
+        compose.waitUntil(15_000) { compose.onAllNodesWithText("no connection", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }
 

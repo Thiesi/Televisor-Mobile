@@ -101,8 +101,24 @@ class SyncerTest {
         val outcome = syncer.sync()
 
         assertEquals(SyncOutcome.Done(fresh = 0, unchanged = 3), outcome)
-        assertEquals(fake.paths.size, fake.notModified.size)
+        // Channels and genres are always read in full; everything else costs a 304.
+        assertEquals(fake.paths.filterNot { it == "/api/v1/channels" || it == "/api/v1/genres" }, fake.notModified)
         assertEquals(10, allProgrammes().size)
+    }
+
+    @Test
+    fun aShortChannelListIsReplacedEvenWhenTheServerCallsItUnchanged() = runTest {
+        // The state a phone was found in (2026-12-16): a channel list short of channels the server
+        // has, stored with the ETag the server's current list carries, so a conditional read kept it.
+        syncer.sync()
+        db.cache().replaceChannels(listOf(ChannelRow("zdf", 2, "ZDF")), listOf(VariantRow("zdf", "zdf", "ZDF", 0)))
+        assertEquals(listOf("zdf"), repo.channels.first().map { it.key })
+        fake.paths.clear()
+
+        syncer.sync()
+
+        assertEquals(listOf("das-erste", "zdf"), repo.channels.first().map { it.key })
+        assertFalse("/api/v1/channels" in fake.notModified)
     }
 
     @Test
