@@ -184,6 +184,13 @@ class Planner(
 
     fun clear() = settings.setPicks(emptyList())
 
+    /** Several picks out at once (the planner's selection, a kept search's picks): one change, one plan. */
+    fun removeAll(events: Set<Long>) {
+        val list = picks.value
+        if (list.none { it.event in events }) return
+        settings.setPicks(list.filterNot { it.event in events })
+    }
+
     fun setMode(mode: PlanMode) = settings.setPlanMode(mode)
 
     private val attempt = MutableStateFlow(0)

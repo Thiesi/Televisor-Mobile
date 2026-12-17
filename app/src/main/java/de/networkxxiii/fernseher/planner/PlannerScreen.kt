@@ -5,7 +5,17 @@ import androidx.compose.ui.platform.LocalResources
 import android.widget.Toast
 import android.app.Application
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +139,12 @@ object PlannerTags {
     fun mode(mode: PlanMode) = "planner_mode_${mode.code}"
     fun row(event: Long) = "planner_row_$event"
     fun remove(event: Long) = "planner_remove_$event"
+    const val SELECT = "planner_select"
+    const val SELECT_BAR = "planner_select_bar"
+    const val SELECT_REMOVE = "planner_select_remove"
+    const val SELECT_ALL = "planner_select_all"
+    const val SELECT_CANCEL = "planner_select_cancel"
+    fun check(event: Long) = "planner_check_$event"
 }
 
 /** The website's planner link for a selection. */
@@ -247,6 +263,8 @@ class PlannerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clear() = planner.clear()
 
+    fun removeAll(events: Set<Long>) = planner.removeAll(events)
+
     val signedIn: StateFlow<Boolean> = data.account.state.map { it is AccountState.SignedIn }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -289,7 +307,7 @@ fun PlannerScreen(
     val context = LocalContext.current
     PlannerContent(
         picks, mode, state, names, now,
-        onMode = vm::setMode, onRemove = vm::remove, onClear = vm::clear, onRetry = vm::retry,
+        onMode = vm::setMode, onRemove = vm::remove, onRemoveMany = vm::removeAll, onClear = vm::clear, onRetry = vm::retry,
         onProgramme = onProgramme, onGuide = onGuide, onShare = { share(context, it) },
         reminders = { ReminderSection(it) },
         changes = changes,
@@ -308,6 +326,7 @@ fun PlannerContent(
     now: Instant,
     onMode: (PlanMode) -> Unit = {},
     onRemove: (Long) -> Unit = {},
+    onRemoveMany: (Set<Long>) -> Unit = {},
     onClear: () -> Unit = {},
     onRetry: () -> Unit = {},
     onProgramme: (Long) -> Unit = {},
@@ -324,12 +343,47 @@ fun PlannerContent(
     val clear = onClear.takeIf { shared == null }
     val remind: @Composable (Modifier) -> Unit = if (shared == null) reminders else { _ -> }
     val fromSearch = account?.fromSearch.takeIf { shared == null }.orEmpty()
+    val picked = picks.map { it.event }.toSet()
+
+    // Several picks chosen to go at once: started by "Select" or a long press on a row.
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var chosenIds by rememberSaveable { mutableStateOf(longArrayOf()) }
+    val chosen = chosenIds.toSet() intersect picked
+    val stopSelecting = {
+        selecting = false
+        chosenIds = longArrayOf()
+    }
+    val choice = if (remove == null || shared != null) null else PickChoice(
+        active = selecting,
+        chosen = chosen,
+        onToggle = { e -> chosenIds = (if (e in chosen) chosen - e else chosen + e).toLongArray() },
+        onStart = { e ->
+            selecting = true
+            chosenIds = longArrayOf(e)
+        },
+    )
+    BackHandler(enabled = selecting, onBack = stopSelecting)
+    LaunchedEffect(picked.isEmpty()) { if (picked.isEmpty()) stopSelecting() }
+
+    // While a changed selection is being planned, the last plan stays in place without the picks
+    // taken out: the page keeps its length, so it stays where it was scrolled to.
+    val held = remember { HeldPlan() }
+    val current = when (state) {
+        is PlanState.Ready -> state.plan
+        is PlanState.Loading -> state.last
+        is PlanState.Failed -> state.last
+        else -> null
+    }
+    val shown = current ?: held.plan?.without(picked)
+    if (current != null) held.plan = current
+
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .testTag(PlannerTags.SCREEN)
-            .padding(top = Spacing.L, bottom = Spacing.Xl),
+            .padding(top = Spacing.L, bottom = if (selecting) SELECT_BAR_ROOM else Spacing.Xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.M),
     ) {
         Column(Modifier.padding(horizontal = Spacing.L), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
@@ -346,6 +400,17 @@ fun PlannerContent(
             )
             ModeChoice(mode, onMode)
             if (shared == null && account != null) AccountLinks(account)
+            if (choice != null && !selecting && picks.size > 1) {
+                StationButton(
+                    stringResource(R.string.planner_select),
+                    {
+                        selecting = true
+                        chosenIds = longArrayOf()
+                    },
+                    Modifier.testTag(PlannerTags.SELECT),
+                    kind = ButtonKind.Ghost,
+                )
+            }
         }
         shared?.let { SharedNotice(picks.size, it, Modifier.padding(horizontal = Spacing.L)) }
         if (shared == null && account != null) AccountNotices(account, Modifier.padding(horizontal = Spacing.L))
@@ -366,13 +431,81 @@ fun PlannerContent(
             }
             is PlanState.Loading -> {
                 Working(Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch) }
+                shown?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch, choice) }
             }
-            is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch)
+            is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch, choice)
             is PlanState.Failed -> {
                 Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
-                state.last?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch) }
+                shown?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch, choice) }
             }
+        }
+    }
+    if (selecting) {
+        SelectBar(
+            chosen.size,
+            all = chosen.size == picked.size,
+            onAll = { chosenIds = picked.toLongArray() },
+            onRemove = {
+                onRemoveMany(chosen)
+                stopSelecting()
+            },
+            onCancel = stopSelecting,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+    }
+}
+
+/** Room below the plan for the selection's bar, so the last rows can be scrolled above it. */
+private val SELECT_BAR_ROOM = 160.dp
+
+/** The plan last shown, kept across a change of picks (not state: it only fills a gap). */
+private class HeldPlan {
+    var plan: SavedPlan? = null
+}
+
+/** The plan without the picks taken out since (their rows and conflicts go). */
+private fun SavedPlan.without(picked: Set<Long>): SavedPlan? {
+    val rows = result.assignments.filter { it.event in picked }
+    if (rows.isEmpty()) return null
+    return copy(result = result.copy(assignments = rows, conflicts = result.conflicts.filter { c -> c.all { it in picked } }))
+}
+
+/** Choosing several picks to remove at once. */
+private class PickChoice(
+    val active: Boolean,
+    val chosen: Set<Long>,
+    val onToggle: (Long) -> Unit,
+    val onStart: (Long) -> Unit,
+)
+
+/** The bar while choosing: how many, remove them, all, cancel. */
+@Composable
+private fun SelectBar(count: Int, all: Boolean, onAll: () -> Unit, onRemove: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(StationColors.Panel)
+            .drawBehind { drawLine(StationColors.Line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(horizontal = Spacing.L, vertical = Spacing.M)
+            .testTag(PlannerTags.SELECT_BAR),
+        verticalArrangement = Arrangement.spacedBy(Spacing.S),
+    ) {
+        Text(
+            pluralStringResource(R.plurals.planner_selected, count, count),
+            style = MonoSmall,
+            color = StationColors.TextMuted,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.S), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
+            StationButton(
+                stringResource(R.string.planner_select_remove, count.toString()),
+                onRemove,
+                Modifier.testTag(PlannerTags.SELECT_REMOVE),
+                enabled = count > 0,
+            )
+            if (!all) StationButton(stringResource(R.string.planner_select_all), onAll, Modifier.testTag(PlannerTags.SELECT_ALL), kind = ButtonKind.Secondary)
+            StationButton(stringResource(R.string.planner_clear_cancel), onCancel, Modifier.testTag(PlannerTags.SELECT_CANCEL), kind = ButtonKind.Ghost)
         }
     }
 }
@@ -434,6 +567,7 @@ private fun Plan(
     onClear: (() -> Unit)?,
     reminders: @Composable (Modifier) -> Unit,
     fromSearch: Map<Long, String> = emptyMap(),
+    choice: PickChoice? = null,
 ) {
     val result = plan.result
     val titles = result.assignments.associate { it.event to it.title }
@@ -442,7 +576,7 @@ private fun Plan(
     val timed = result.assignments.filter { it.option?.kind == LIVE }.sortedBy { it.option?.start }
     val online = result.assignments.filter { it.option != null && it.option?.kind != LIVE }
     val lost = result.assignments.filter { it.option == null }
-    val row = PlanRowContext(titles, important, names, now, onRemove, onProgramme, fromSearch)
+    val row = PlanRowContext(titles, important, names, now, onRemove, onProgramme, fromSearch, choice)
 
     if (result.conflicts.isNotEmpty()) {
         Notice(
@@ -457,6 +591,7 @@ private fun Plan(
     Section(stringResource(R.string.planner_watch_tv), timed, PlannerTags.TV) { TvRow(it, row) }
     Section(stringResource(R.string.planner_watch_online), online, PlannerTags.ONLINE) { OnlineRow(it, row) }
     Section(stringResource(R.string.planner_lost), lost, PlannerTags.LOST) { LostRow(it, row) }
+    if (choice?.active == true) return
     reminders(Modifier.padding(horizontal = Spacing.L))
     ShareCard(picks, result, onShare)
     onClear?.let { ClearButton(picks.size, it) }
@@ -493,6 +628,7 @@ private class PlanRowContext(
     val onRemove: ((Long) -> Unit)?,
     val onProgramme: (Long) -> Unit,
     val fromSearch: Map<Long, String> = emptyMap(),
+    val choice: PickChoice? = null,
 )
 
 @Composable
@@ -510,13 +646,39 @@ private fun Section(heading: String, items: List<ApiAssignment>, tag: String, ro
     }
 }
 
-/** A row of the plan (the website's `.plan-row`): when, what, why, and ✕ to remove the pick. */
+/**
+ * A row of the plan (the website's `.plan-row`): when, what, why, and ✕ to remove the pick. A long
+ * press chooses it for removing several at once; while choosing, a tap chooses or unchooses it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlanRow(a: ApiAssignment, ctx: PlanRowContext, onAir: Boolean = false, content: @Composable () -> Unit) {
+private fun PlanRow(a: ApiAssignment, ctx: PlanRowContext, onAir: Boolean = false, target: Long = a.event, content: @Composable () -> Unit) {
+    val choice = ctx.choice
+    val choosing = choice?.active == true
+    val chosen = choice != null && a.event in choice.chosen
+    val startLabel = stringResource(R.string.planner_select_this)
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onAir) Modifier.background(OnAirRowBackground) else Modifier)
+            .then(
+                when {
+                    chosen -> Modifier.background(ChosenRowBackground)
+                    onAir -> Modifier.background(OnAirRowBackground)
+                    else -> Modifier
+                },
+            )
+            .then(
+                when {
+                    choice == null -> Modifier
+                    choosing -> Modifier.toggleable(chosen, role = Role.Checkbox) { choice.onToggle(a.event) }
+                    else -> Modifier.combinedClickable(
+                        onClickLabel = null,
+                        onLongClickLabel = startLabel,
+                        onLongClick = { choice.onStart(a.event) },
+                        onClick = { ctx.onProgramme(target) },
+                    )
+                },
+            )
             .hairlineBelow()
             .testTag(PlannerTags.row(a.event)),
         verticalAlignment = Alignment.Top,
@@ -527,6 +689,10 @@ private fun PlanRow(a: ApiAssignment, ctx: PlanRowContext, onAir: Boolean = fals
                 .padding(start = Spacing.L, top = Spacing.M, bottom = Spacing.M),
             verticalArrangement = Arrangement.spacedBy(Spacing.Xxs),
         ) { content() }
+        if (choosing) {
+            CheckMark(chosen, Modifier.padding(end = Spacing.S, top = Spacing.Xs).testTag(PlannerTags.check(a.event)))
+            return@Row
+        }
         val remove = ctx.onRemove ?: return@Row
         val label = stringResource(R.string.planner_remove) + ": " + a.title
         Box(
@@ -550,7 +716,7 @@ private fun TvRow(a: ApiAssignment, ctx: PlanRowContext) {
     val end = o.end ?: return
     val lang = uiLanguage()
     val onAir = !start.isAfter(ctx.now) && end.isAfter(ctx.now)
-    PlanRow(a, ctx, onAir) {
+    PlanRow(a, ctx, onAir, target = o.event ?: a.event) {
         Text(
             Formats.day(Formats.calendarDay(start), lang, Formats.calendarDay(ctx.now)) + " " + Formats.hm(start) + "–" + Formats.hm(end),
             style = TimeText,
@@ -657,7 +823,7 @@ private fun Title(a: ApiAssignment, target: Long, ctx: PlanRowContext) {
         a.title,
         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
         color = StationColors.Text,
-        modifier = Modifier.clickable(role = Role.Button) { ctx.onProgramme(target) },
+        modifier = if (ctx.choice?.active == true) Modifier else Modifier.clickable(role = Role.Button) { ctx.onProgramme(target) },
     )
     if (a.subtitle.isNotEmpty()) Text(a.subtitle, style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
 }
@@ -773,6 +939,25 @@ private fun ClearButton(count: Int, onClear: () -> Unit) {
             containerColor = StationColors.Panel,
             titleContentColor = StationColors.Text,
         )
+    }
+}
+
+/** A chosen row: steel, faint (the controls' colour, as a selected segment). */
+private val ChosenRowBackground = StationColors.Steel.copy(alpha = 0.14f)
+
+/** The box in place of ✕ while choosing: empty, or steel with a check. */
+@Composable
+private fun CheckMark(on: Boolean, modifier: Modifier) {
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .background(if (on) StationColors.Steel else StationColors.Background)
+                .border(1.dp, if (on) StationColors.Steel else StationColors.FieldEdge),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (on) Text("✓", style = MaterialTheme.typography.titleSmall, color = StationColors.OnSteel)
+        }
     }
 }
 

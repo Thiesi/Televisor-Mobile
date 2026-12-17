@@ -204,6 +204,19 @@
     <string name="planner_clear_title">Remove all %1$s picks?</string>
     <string name="planner_clear_confirm">Remove</string>
     <string name="planner_clear_cancel">Cancel</string>
+    <string name="planner_select">Select</string>
+    <string name="planner_select_this">Select to remove</string>
+    <string name="planner_select_remove">Remove (%1$s)</string>
+    <string name="planner_select_all">Select all</string>
+    <plurals name="planner_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="kept_remove_picks">Remove from planner (%1$s)</string>
+    <plurals name="kept_remove_picks_title">
+        <item quantity="one">Remove the pick of “%2$s” from the planner?</item>
+        <item quantity="other">Remove the %1$d picks of “%2$s” from the planner?</item>
+    </plurals>
     <string name="account">Account</string>
     <string name="account_note">Optional. With your NETWORK XXIII account, Televisor keeps your line-up, hidden genres and picks in step with the website. Without one, everything works the same, on this device only.</string>
     <string name="account_sign_in">Sign in</string>

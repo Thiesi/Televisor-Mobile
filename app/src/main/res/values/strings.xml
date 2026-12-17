@@ -213,6 +213,19 @@
     <string name="planner_clear_title">Alle %1$s Vormerkungen entfernen?</string>
     <string name="planner_clear_confirm">Entfernen</string>
     <string name="planner_clear_cancel">Abbrechen</string>
+    <string name="planner_select">Auswählen</string>
+    <string name="planner_select_this">Zum Entfernen auswählen</string>
+    <string name="planner_select_remove">Entfernen (%1$s)</string>
+    <string name="planner_select_all">Alle auswählen</string>
+    <plurals name="planner_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="kept_remove_picks">Aus dem Planer nehmen (%1$s)</string>
+    <plurals name="kept_remove_picks_title">
+        <item quantity="one">Die Vormerkung von „%2$s“ aus dem Planer entfernen?</item>
+        <item quantity="other">Die %1$d Vormerkungen von „%2$s“ aus dem Planer entfernen?</item>
+    </plurals>
     <string name="account">Konto</string>
     <string name="account_note">Optional. Mit deinem NETWORK-XXIII-Konto gleicht Televisor Senderliste, ausgeblendete Genres und Vormerkungen mit der Website ab. Ohne Konto funktioniert alles genauso, nur auf diesem Gerät.</string>
     <string name="account_sign_in">Anmelden</string>

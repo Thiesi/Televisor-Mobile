@@ -1,5 +1,15 @@
 package de.networkxxiii.fernseher.planner
 
+import androidx.compose.ui.res.pluralStringResource
+
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.runtime.saveable.rememberSaveable
+
+import androidx.compose.material3.AlertDialog
+
 import android.app.Application
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +85,8 @@ object KeptTags {
     fun search(id: Long) = "kept_search_$id"
     fun mode(id: Long, mode: String) = "kept_mode_${id}_$mode"
     fun stop(id: Long) = "kept_stop_$id"
+    fun removePicks(id: Long) = "kept_remove_picks_$id"
+    const val REMOVE_PICKS_CONFIRM = "kept_remove_picks_confirm"
     fun offer(id: Long) = "kept_offer_$id"
     fun take(id: Long) = "kept_take_$id"
     fun dismiss(id: Long) = "kept_dismiss_$id"
@@ -94,6 +106,11 @@ class KeptSearchesViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
+
+    /** What is in the planner now: a search's additions still there can be taken out together. */
+    val picked: StateFlow<Set<Long>> = data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun removePicks(events: Set<Long>) = data.planner.removeAll(events)
 
     init {
         // As the website's page: what it shows the first time is marked "new", then counts as seen.
@@ -127,12 +144,14 @@ fun KeptSearchesScreen(
     val names by vm.names.collectAsStateWithLifecycle()
     val refusal by vm.actions.refusal.collectAsStateWithLifecycle()
     val busy by vm.actions.busy.collectAsStateWithLifecycle()
+    val picked by vm.picked.collectAsStateWithLifecycle()
     val lang = uiLanguage()
     val genreFlow = remember(lang) { vm.genres(lang) }
     val genres by genreFlow.collectAsStateWithLifecycle(emptyList())
     KeptSearchesContent(
         shelf, names, genres.associate { it.code to it.label }, now, refusal, busy, onBack, onProgramme, onSearch,
         onMode = vm::setMode, onStop = vm::stop, onTake = vm::take, onDismiss = vm::dismiss, onReload = vm::reload,
+        picked = picked, onRemovePicks = vm::removePicks,
     )
 }
 
@@ -153,6 +172,8 @@ fun KeptSearchesContent(
     onTake: (Long) -> Unit,
     onDismiss: (Long) -> Unit,
     onReload: () -> Unit = {},
+    picked: Set<Long> = emptySet(),
+    onRemovePicks: (Set<Long>) -> Unit = {},
 ) {
     val page = when (shelf) {
         is Shelf.Ready -> shelf.value
@@ -179,7 +200,11 @@ fun KeptSearchesContent(
         if (page == null) return@LazyColumn
         if (page.searches.isNotEmpty()) {
             item(key = "h-searches") { Heading(stringResource(R.string.kept_searches)) }
-            items(page.searches, key = { "s${it.id}" }) { s -> SearchRow(s, genreNames, -s.id in busy, onMode, onStop) }
+            items(page.searches, key = { "s${it.id}" }) { s ->
+                // What this search added that is still in the planner here.
+                val its = page.added.filter { it.search == s.id && it.event.id in picked }.map { it.event.id }.toSet()
+                SearchRow(s, genreNames, -s.id in busy, onMode, onStop, its, onRemovePicks)
+            }
         }
         if (page.suggestions.isNotEmpty()) {
             item(key = "h-suggestions") { Heading(stringResource(R.string.kept_suggestions), Modifier.testTag(KeptTags.SUGGESTIONS)) }
@@ -207,7 +232,15 @@ private fun Heading(text: String, modifier: Modifier = Modifier) {
 
 /** A kept search: what it looks for, what it does with new matches, and ✕ to stop keeping it. */
 @Composable
-private fun SearchRow(s: ApiSearch, genreNames: Map<String, String>, busy: Boolean, onMode: (Long, String) -> Unit, onStop: (Long) -> Unit) {
+private fun SearchRow(
+    s: ApiSearch,
+    genreNames: Map<String, String>,
+    busy: Boolean,
+    onMode: (Long, String) -> Unit,
+    onStop: (Long) -> Unit,
+    inPlanner: Set<Long> = emptySet(),
+    onRemovePicks: (Set<Long>) -> Unit = {},
+) {
     fun labels(codes: String) = codes.split(',').filter { it.isNotEmpty() }.joinToString(", ") { genreNames[it] ?: it }
     Row(Modifier.fillMaxWidth().hairlineBelow().testTag(KeptTags.search(s.id)), verticalAlignment = Alignment.Top) {
         Column(
@@ -243,6 +276,7 @@ private fun SearchRow(s: ApiSearch, genreNames: Map<String, String>, busy: Boole
                     stacked = true,
                 )
             }
+            if (inPlanner.isNotEmpty()) RemovePicks(s, inPlanner, onRemovePicks)
         }
         Cross(stringResource(R.string.kept_stop) + ": " + s.query, busy, KeptTags.stop(s.id)) { onStop(s.id) }
     }
@@ -320,5 +354,36 @@ private fun Cross(label: String, busy: Boolean, tag: String, onClick: () -> Unit
         contentAlignment = Alignment.Center,
     ) {
         Text("✕", style = MaterialTheme.typography.titleMedium, color = if (busy) StationColors.TextMuted else StationColors.Steel)
+    }
+}
+
+/** "Remove from planner (n)": the picks this search added that are still there, asked once more. */
+@Composable
+private fun RemovePicks(s: ApiSearch, events: Set<Long>, onRemove: (Set<Long>) -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    StationButton(
+        stringResource(R.string.kept_remove_picks, events.size.toString()),
+        { asking = true },
+        Modifier.testTag(KeptTags.removePicks(s.id)),
+        kind = ButtonKind.Ghost,
+    )
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(pluralStringResource(R.plurals.kept_remove_picks_title, events.size, events.size, s.query)) },
+            confirmButton = {
+                StationButton(
+                    stringResource(R.string.planner_clear_confirm),
+                    {
+                        asking = false
+                        onRemove(events)
+                    },
+                    Modifier.testTag(KeptTags.REMOVE_PICKS_CONFIRM),
+                )
+            },
+            dismissButton = { StationButton(stringResource(R.string.planner_clear_cancel), { asking = false }, kind = ButtonKind.Ghost) },
+            containerColor = StationColors.Panel,
+            titleContentColor = StationColors.Text,
+        )
     }
 }
