@@ -1,7 +1,10 @@
 package de.networkxxiii.fernseher.planner
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -109,6 +112,61 @@ class PlannerScreenTest {
         compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":3},{"event":5}]}""" }
         assertEquals(listOf(3L, 5L), settings.picks.value.map { it.event })
     }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun aPickTakenOutLeavesTheOtherRowsInPlaceWhileThePlanIsAskedAgain() {
+        pickInTheList()
+        tag(Tab.Planner.navTag).performClick()
+        waitForTag(PlannerTags.TV)
+        tag(PlannerTags.remove(7)).performClick()
+        // Before the new plan is in: the rest of the plan stays (the page keeps its length and place).
+        tag(PlannerTags.row(3)).assertExists()
+        tag(PlannerTags.row(5)).assertExists()
+        tag(PlannerTags.row(7)).assertDoesNotExist()
+        compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":3},{"event":5}]}""" }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun severalPicksAreChosenAndRemovedAtOnce() {
+        pickInTheList()
+        tag(Tab.Planner.navTag).performClick()
+        waitForTag(PlannerTags.TV)
+        tag(PlannerTags.SELECT).performClick()
+        tag(PlannerTags.SELECT_BAR).assertExists()
+        // While choosing, a row is chosen by a tap; no ✕, no programme page.
+        tag(PlannerTags.remove(3)).assertDoesNotExist()
+        tag(PlannerTags.row(3)).performClick()
+        tag(PlannerTags.row(7)).performClick()
+        tag(PlannerTags.row(3)).assertIsOn()
+        tag(PlannerTags.row(5)).assertIsOff()
+        captureScreen("planner-select")
+        tag(PlannerTags.SELECT_REMOVE).performClick()
+        assertEquals(listOf(Pick(5)), settings.picks.value)
+        tag(PlannerTags.SELECT_BAR).assertDoesNotExist()
+        compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":5}]}""" }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun aLongPressStartsChoosingAndBackEndsIt() {
+        pickInTheList()
+        tag(Tab.Planner.navTag).performClick()
+        waitForTag(PlannerTags.TV)
+        tag(PlannerTags.row(5)).performTouchInput { longClick() }
+        tag(PlannerTags.row(5)).assertIsOn()
+        tag(PlannerTags.SELECT_ALL).performClick()
+        tag(PlannerTags.row(3)).assertIsOn()
+        tag(PlannerTags.SELECT_ALL).assertDoesNotExist()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        tag(PlannerTags.SELECT_BAR).assertDoesNotExist()
+        tag(PlannerTags.remove(5)).assertExists()
+        assertEquals(3, settings.picks.value.size)
+    }
+
+    private fun captureScreen(name: String) =
+        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = options)
 
     @Test
     @Config(qualifiers = "de-w411dp-h1600dp")

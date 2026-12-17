@@ -50,6 +50,7 @@ class AccountPlansTest {
     @Volatile private var planVersion = 1
     @Volatile private var pastOn = true
     @Volatile private var suggestions = true
+    @Volatile private var addedThree = false
 
     private fun plan() = """{"picks":"$picks","mode":"balanced","etag":"\"p$planVersion\""}"""
 
@@ -58,7 +59,7 @@ class AccountPlansTest {
 
     private fun searches() = """{"searches":[{"id":4,"query":"Kurznachrichten","genres":"news","leave_out":"","mode":"suggest","created":"2026-12-08T10:00:00Z","checked":"2026-12-09T11:50:00Z"}],
         "suggestions":${if (suggestions) """[{"id":21,"search":4,"query":"Kurznachrichten","state":"suggested","new":true,"in_plan":false,"event":${event(4, "zdf", "13:40", "14:00", "Kurznachrichten")}}]""" else "[]"},
-        "added":[{"id":22,"search":4,"query":"Kurznachrichten","state":"added","new":true,"in_plan":false,"event":${event(12, "zdf", "14:00", "14:05", "Kurz")}}],
+        "added":[${if (addedThree) """{"id":23,"search":4,"query":"Kurznachrichten","state":"added","new":false,"in_plan":true,"event":${event(3, "zdf", "13:00", "13:30", "Drei")}},""" else ""}{"id":22,"search":4,"query":"Kurznachrichten","state":"added","new":true,"in_plan":false,"event":${event(12, "zdf", "14:00", "14:05", "Kurz")}}],
         "new":${if (suggestions) 2 else 1},"from_search":{"3":"Fernsehfilm"},"max_searches":20,"max_picks":60}"""
 
     private fun past() = if (!pastOn) """{"enabled":false,"day":null,"previous":null,"next":null,"days":0,"entries":[]}"""
@@ -126,6 +127,9 @@ class AccountPlansTest {
 
     private fun waitForTag(t: String) = waitFor(hasTestTag(t))
 
+    private fun inRow(t: String) =
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(t), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
     /**
      * Waits for [condition] on data outside the screen: each look first lets the main thread run (as a
      * look at the screen does), where the answers of the fake server come in.
@@ -148,8 +152,9 @@ class AccountPlansTest {
     fun signedInThePlannerShowsKeptSearchesAndPastPlans() {
         planner()
         waitForTag(PlannerTags.NEW_FINDS)
-        waitForTag(PlannerTags.fromSearch(3))
-        waitForTag(plannedBeforeTag(3))
+        // The chips are part of their row (one item for TalkBack, with its long-press action).
+        inRow(PlannerTags.fromSearch(3))
+        inRow(plannedBeforeTag(3))
         shoot("planner-account", PlannerTags.SCREEN)
         tag(PlannerTags.TO_PAST).performClick()
         waitForTag(PastTags.entry(50))
@@ -170,6 +175,19 @@ class AccountPlansTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(KeptTags.take(21))).fetchSemanticsNodes().isEmpty() }
         waitFor(hasText("aus dem Planer entfernt"))
         assertTrue(calls.none { it.startsWith("PUT me/plan") })
+    }
+
+    @Test
+    fun aSearchsPicksStillInThePlannerGoTogether() {
+        addedThree = true
+        planner()
+        tag(PlannerTags.TO_SEARCHES).performClick()
+        // Of its two additions only 3 is still in the planner (12 was taken out).
+        waitFor(hasTestTag(KeptTags.removePicks(4)) and hasText("(1)", substring = true))
+        tag(KeptTags.removePicks(4)).performClick()
+        tag(KeptTags.REMOVE_PICKS_CONFIRM).performClick()
+        until { settings.picks.value.isEmpty() }
+        waitForCall("PUT me/plan")
     }
 
     @Test

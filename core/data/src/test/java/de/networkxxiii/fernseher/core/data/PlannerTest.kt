@@ -88,6 +88,18 @@ class PlannerTest {
     }
 
     @Test
+    fun severalPicksGoInOneChange() = runTest {
+        planner.setPicked(1, true)
+        planner.setPicked(2, true)
+        planner.setImportant(3, true)
+        planner.removeAll(setOf(1L, 3L, 99L))
+        assertEquals(listOf(Pick(2)), planner.picks.value)
+        // Nothing of them picked: nothing changes.
+        planner.removeAll(setOf(1L))
+        assertEquals(listOf(Pick(2)), planner.picks.value)
+    }
+
+    @Test
     fun aPickTakenOutOfflineLeavesTheRestOfThePlanToDrawThenAsksAgain() = runTest {
         planner.setPicked(1, true)
         planner.setPicked(2, true)
