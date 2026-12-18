@@ -71,7 +71,7 @@ class ProgrammeJourneyTest {
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         @Suppress("DEPRECATION")
         val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
-        assertTrue(send.getStringExtra(Intent.EXTRA_TEXT)!!.endsWith("https://televisor.networkxxiii.de/event/1"))
+        assertTrue(send.getStringExtra(Intent.EXTRA_TEXT)!!.endsWith("https://Televisor.NETWORKXXIII.de/event/1"))
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(ProgrammeTags.RETRY)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Ohne Verbindung", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(ProgrammeTags.BACK).performClick()
@@ -140,7 +140,7 @@ class ProgrammeContentTest {
         assertEquals("Ein Fernsehfilm", subject)
         val (line, link) = text.lines()
         assertTrue(line, line.startsWith("Ein Fernsehfilm · ") && line.endsWith(" 12:10 · ZDF"))
-        assertEquals("https://televisor.networkxxiii.de/event/3", link)
+        assertEquals("https://Televisor.NETWORKXXIII.de/event/3", link)
     }
 
     @Test

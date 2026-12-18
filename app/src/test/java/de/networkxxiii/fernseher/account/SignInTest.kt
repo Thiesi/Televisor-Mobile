@@ -134,11 +134,11 @@ class SignInTest {
 
     @Test
     @Config(qualifiers = "de-w411dp-h1600dp")
-    fun thePrivacyLinkOpensTheAppsSectionInGerman() = privacyOpens("https://NetWorkXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek")
+    fun thePrivacyLinkOpensTheAppsSectionInGerman() = privacyOpens("https://NETWORKXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek")
 
     @Test
     @Config(qualifiers = "en-w411dp-h1600dp")
-    fun thePrivacyLinkOpensTheAppsSectionInEnglish() = privacyOpens("https://NetWorkXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek")
+    fun thePrivacyLinkOpensTheAppsSectionInEnglish() = privacyOpens("https://NETWORKXXIII.de/privacy/#dienst-fernsehprogramm-und-mediathek")
 
     private fun privacyOpens(url: String) {
         ActivityScenario.launch(MainActivity::class.java).use {

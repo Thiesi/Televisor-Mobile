@@ -101,6 +101,11 @@ class OpenRequestTest {
         assertEquals(OpenRequest.KeptSearches, OpenRequest.from(ApplicationProvider.getApplicationContext(), OpenRequest.KeptSearches.intent(ApplicationProvider.getApplicationContext())))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read("$site/?t=2026-12-09T20:00"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read(site))
+        // The station writes the host Televisor.NETWORKXXIII.de, as do the shared links (the app's and the website's).
+        assertEquals(OpenRequest.Shared("2n.2p!"), read("https://Televisor.NETWORKXXIII.de/planner?p=2n.2p!"))
+        assertEquals(OpenRequest.Programme(3), read("HTTPS://TELEVISOR.NETWORKXXIII.DE/event/3"))
+        assertEquals(OpenRequest.Programme(3), read(Share.programmeUrl(3)))
+        assertNull(read("https://Fernseher.NETWORKXXIII.de/event/3"))
         // Pages the app doesn't have, other hosts and plain http stay out.
         listOf("$site/event/abc", "$site/event/3/extra", "$site/account", "$site/downloads", "http://televisor.networkxxiii.de/event/3",
             "https://example.org/event/3", "https://fernseher.networkxxiii.de/event/3").forEach { assertNull(it, read(it)) }
