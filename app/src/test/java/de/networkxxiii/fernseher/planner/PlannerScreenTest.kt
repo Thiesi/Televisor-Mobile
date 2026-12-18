@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.planner
 
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -49,11 +50,15 @@ class PlannerScreenTest {
     private val server = MockWebServer()
     private val bodies: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** While set, the fake server holds its plan answers back until it is counted down. */
+    @Volatile private var hold: java.util.concurrent.CountDownLatch? = null
+
     private val data = TestDataRule(TestFixtures.WITH_PROGRAMME) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.url.encodedPath != "/api/v1/plan") return MockResponse.Builder().code(404).build()
                 bodies += request.body?.utf8().orEmpty()
+                hold?.await(10, java.util.concurrent.TimeUnit.SECONDS)
                 return MockResponse.Builder().code(200).body(PLAN).build()
             }
         }
@@ -105,7 +110,7 @@ class PlannerScreenTest {
         compose.onNode(hasTestTag(PlannerTags.ONLINE) and hasAnyDescendantText("~60 %")).assertExists()
         compose.onNode(hasTestTag(PlannerTags.ONLINE) and hasAnyDescendantText("Ausgewichen wegen Überschneidung mit", substring = true)).assertExists()
         compose.onNode(hasTestTag(PlannerTags.LOST) and hasAnyDescendantText("Keine passende Ausstrahlung", substring = true)).assertExists()
-        compose.onNode(hasTestTag(PlannerTags.SHARE_LINK) and hasText("https://Televisor.NETWORKXXIII.de/planner?p=3.5.7")).assertExists()
+        compose.onNode(hasTestTag(PlannerTags.SHARE_LINK) and hasText("https://televisor.networkxxiii.de/planner?p=3.5.7")).assertExists()
 
         // ✕ takes a pick out, and the plan is asked for again.
         tag(PlannerTags.remove(7)).performClick()
@@ -119,12 +124,26 @@ class PlannerScreenTest {
         pickInTheList()
         tag(Tab.Planner.navTag).performClick()
         waitForTag(PlannerTags.TV)
+        // The server takes its time with the new plan.
+        hold = java.util.concurrent.CountDownLatch(1)
         tag(PlannerTags.remove(7)).performClick()
-        // Before the new plan is in: the rest of the plan stays (the page keeps its length and place).
+        compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":3},{"event":5}]}""" }
+        compose.waitForIdle()
+        // Before the new plan is in: the rest of the old plan stays (the page keeps its length and place).
         tag(PlannerTags.row(3)).assertExists()
         tag(PlannerTags.row(5)).assertExists()
         tag(PlannerTags.row(7)).assertDoesNotExist()
-        compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":3},{"event":5}]}""" }
+        hold?.countDown()
+        hold = null
+        // Another mode is another plan: the old one isn't shown as if it were the new mode's.
+        hold = java.util.concurrent.CountDownLatch(1)
+        tag(PlannerTags.mode(de.networkxxiii.fernseher.core.data.PlanMode.entries.last())).performClick()
+        compose.waitUntil(5_000) { bodies.lastOrNull()?.contains("mode") == true }
+        compose.waitForIdle()
+        tag(PlannerTags.row(3)).assertDoesNotExist()
+        hold?.countDown()
+        hold = null
+        waitForTag(PlannerTags.row(3))
     }
 
     @Test
@@ -142,10 +161,33 @@ class PlannerScreenTest {
         tag(PlannerTags.row(3)).assertIsOn()
         tag(PlannerTags.row(5)).assertIsOff()
         captureScreen("planner-select")
+        val asked = bodies.size
         tag(PlannerTags.SELECT_REMOVE).performClick()
         assertEquals(listOf(Pick(5)), settings.picks.value)
         tag(PlannerTags.SELECT_BAR).assertDoesNotExist()
         compose.waitUntil(5_000) { bodies.lastOrNull() == """{"picks":[{"event":5}]}""" }
+        // Both went in one change: one plan request, not one per pick.
+        Thread.sleep(800)
+        compose.waitForIdle()
+        assertEquals(asked + 1, bodies.size)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h640dp", fontScale = 2f)
+    fun withLargeTextOnANarrowScreenTheLastRowScrollsAboveTheSelectionBar() {
+        pickInTheList()
+        tag(Tab.Planner.navTag).performClick()
+        waitForTag(PlannerTags.row(7))
+        tag(PlannerTags.SCREEN).performScrollToNode(hasTestTag(PlannerTags.SELECT))
+        tag(PlannerTags.SELECT).performClick()
+        compose.waitForIdle()
+        tag(PlannerTags.SCREEN).performTouchInput { swipeUp(startY = bottom - 1f, endY = top, durationMillis = 200) }
+        tag(PlannerTags.SCREEN).performTouchInput { swipeUp(startY = bottom - 1f, endY = top, durationMillis = 200) }
+        tag(PlannerTags.SCREEN).performTouchInput { swipeUp(startY = bottom - 1f, endY = top, durationMillis = 200) }
+        compose.waitForIdle()
+        val row = listOf(3L, 5L, 7L).map { tag(PlannerTags.row(it)).fetchSemanticsNode().boundsInRoot }.maxBy { it.bottom }
+        val bar = tag(PlannerTags.SELECT_BAR).fetchSemanticsNode().boundsInRoot
+        assertTrue("last row ${row.bottom} under the bar ${bar.top}", row.bottom <= bar.top)
     }
 
     @Test

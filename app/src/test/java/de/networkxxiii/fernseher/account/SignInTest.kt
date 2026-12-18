@@ -173,6 +173,9 @@ class SignInTest {
     @Test
     @Config(qualifiers = "de-w411dp-h1600dp")
     fun backFromCreatingAnAccountTheSignInStarts() {
+        // "Create account" was tapped here a day ago.
+        val clock = FernseherData.get(app).clock
+        SignUpReturn.started(app, java.time.Clock.offset(clock, java.time.Duration.ofDays(-1)))
         val back = Uri.parse("https://televisor.networkxxiii.de/app/registered")
         ActivityScenario.launch<SignInReturnActivity>(Intent(Intent.ACTION_VIEW, back).setClass(app, SignInReturnActivity::class.java)).close()
         val handed = shadowOf(app).nextStartedActivity
@@ -185,6 +188,27 @@ class SignInTest {
             assertEquals("/app/login", login.path)
             assertTrue(login.getQueryParameter("code_challenge")!!.length == 43)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun aWayBackFromASignUpNotStartedHereOnlyShowsTheSettings() {
+        val back = Intent(Intent.ACTION_VIEW, Uri.parse("https://televisor.networkxxiii.de/app/registered")).setClass(app, MainActivity::class.java)
+        ActivityScenario.launch<MainActivity>(back).use {
+            waitFor { shown(AccountTags.SIGN_IN) }
+            assertTrue(shadowOf(app).nextStartedActivity == null)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h1600dp")
+    fun aSignUpOlderThanTwoDaysOrAlreadyUsedStartsNothing() {
+        val clock = FernseherData.get(app).clock
+        SignUpReturn.started(app, java.time.Clock.offset(clock, java.time.Duration.ofHours(-49)))
+        assertTrue(!SignUpReturn.take(app, clock))
+        SignUpReturn.started(app, clock)
+        assertTrue(SignUpReturn.take(app, clock))
+        assertTrue(!SignUpReturn.take(app, clock))
     }
 
     private companion object {

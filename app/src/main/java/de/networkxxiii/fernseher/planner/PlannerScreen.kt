@@ -1,5 +1,6 @@
 package de.networkxxiii.fernseher.planner
 
+import androidx.compose.ui.layout.onSizeChanged
 import de.networkxxiii.fernseher.shell.Share
 import androidx.compose.ui.platform.LocalResources
 import android.widget.Toast
@@ -149,7 +150,7 @@ object PlannerTags {
 }
 
 /** The website's planner link for a selection. */
-fun shareUrl(picks: List<Pick>) = "https://${OpenRequest.SHOWN_HOST}/planner?p=" + Selection.encode(picks)
+fun shareUrl(picks: List<Pick>) = "https://${OpenRequest.HOST}/planner?p=" + Selection.encode(picks)
 
 /**
  * The planner's account parts (M9), signed in: which picks a kept search made, new finds not yet
@@ -366,25 +367,24 @@ fun PlannerContent(
     BackHandler(enabled = selecting, onBack = stopSelecting)
     LaunchedEffect(picked.isEmpty()) { if (picked.isEmpty()) stopSelecting() }
 
-    // While a changed selection is being planned, the last plan stays in place without the picks
-    // taken out: the page keeps its length, so it stays where it was scrolled to.
-    val held = remember { HeldPlan() }
-    val current = when (state) {
-        is PlanState.Ready -> state.plan
-        is PlanState.Loading -> state.last
-        is PlanState.Failed -> state.last
+    // While picks taken out are being planned again, the last plan stays in place without them: the
+    // page keeps its length, so it stays where it was scrolled to. Any other change shows no old plan.
+    val shown = when (state) {
+        is PlanState.Loading -> state.last ?: state.kept?.without(picked)
+        is PlanState.Failed -> state.last ?: state.kept?.without(picked)
         else -> null
     }
-    val shown = current ?: held.plan?.without(picked)
-    if (current != null) held.plan = current
 
+    // The bar's measured height: with large text or a narrow screen its buttons wrap and it grows.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var barRoom by remember { mutableStateOf(0.dp) }
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .testTag(PlannerTags.SCREEN)
-            .padding(top = Spacing.L, bottom = if (selecting) SELECT_BAR_ROOM else Spacing.Xl),
+            .padding(top = Spacing.L, bottom = if (selecting) maxOf(barRoom + Spacing.L, SELECT_BAR_ROOM) else Spacing.Xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.M),
     ) {
         Column(Modifier.padding(horizontal = Spacing.L), verticalArrangement = Arrangement.spacedBy(Spacing.S)) {
@@ -436,7 +436,7 @@ fun PlannerContent(
             }
             is PlanState.Ready -> Plan(state.plan, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch, choice)
             is PlanState.Failed -> {
-                Failed(state.error, state.last, now, onRetry, Modifier.padding(horizontal = Spacing.L))
+                Failed(state.error, state.last ?: state.kept, now, onRetry, Modifier.padding(horizontal = Spacing.L))
                 shown?.let { Plan(it, picks, names, now, remove, onProgramme, onShare, clear, remind, fromSearch, choice) }
             }
         }
@@ -451,19 +451,16 @@ fun PlannerContent(
                 stopSelecting()
             },
             onCancel = stopSelecting,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { barRoom = with(density) { it.height.toDp() } },
         )
     }
     }
 }
 
-/** Room below the plan for the selection's bar, so the last rows can be scrolled above it. */
+/** Room below the plan for the selection's bar before it is measured, so the last rows can be scrolled above it. */
 private val SELECT_BAR_ROOM = 160.dp
-
-/** The plan last shown, kept across a change of picks (not state: it only fills a gap). */
-private class HeldPlan {
-    var plan: SavedPlan? = null
-}
 
 /** The plan without the picks taken out since (their rows and conflicts go). */
 private fun SavedPlan.without(picked: Set<Long>): SavedPlan? {

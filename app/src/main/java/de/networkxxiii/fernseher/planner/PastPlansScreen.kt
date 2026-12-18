@@ -98,7 +98,7 @@ class PastPlansViewModel(app: Application, private val handle: SavedStateHandle)
     val shelf: StateFlow<Shelf<ApiPastDay>> = day.flatMapLatest { d -> past.day(d?.let(LocalDate::ofEpochDay)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Shelf.Loading)
 
-    val picked: StateFlow<Set<Long>> = data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val picked: StateFlow<Set<Long>> = data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     /** Variant slug to its name. */
     val names: StateFlow<Map<String, String>> = data.guide.channels

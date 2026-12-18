@@ -38,7 +38,7 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ids of the picked programmes, for the "+ Plan" toggles everywhere. */
     val picked: StateFlow<Set<Long>> =
-        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     fun pick(id: Long, on: Boolean) = data.planner.setPicked(id, on)
 

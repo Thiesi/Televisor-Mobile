@@ -66,7 +66,7 @@ class FreshDataTest {
     fun talkBackSyncsFromTheSection() {
         compose.onNodeWithTag(Tab.Settings.navTag).performClick()
         compose.onNodeWithTag(Tab.Settings.screenTag).performScrollToNode(hasTestTag(DataTags.SECTION))
-        compose.onNodeWithTag(DataTags.SECTION).performCustomAccessibilityActionWithLabel("Sync now")
+        compose.onNodeWithTag(DataTags.SYNC_HINT).performCustomAccessibilityActionWithLabel("Sync now")
         compose.waitUntil(15_000) { compose.onAllNodesWithText("no connection", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 }

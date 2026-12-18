@@ -6,7 +6,7 @@ import android.content.Intent
 
 /** Website links to share: anyone can open them, and they open the app where it is installed. */
 object Share {
-    fun programmeUrl(id: Long) = "https://${OpenRequest.SHOWN_HOST}/event/$id"
+    fun programmeUrl(id: Long) = "https://${OpenRequest.HOST}/event/$id"
 
     /** The system's share sheet for [text] (a link, or a line and a link). */
     fun send(context: Context, text: String, subject: String? = null) {

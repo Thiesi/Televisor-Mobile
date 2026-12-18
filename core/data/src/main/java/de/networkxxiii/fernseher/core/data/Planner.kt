@@ -79,9 +79,13 @@ sealed interface CurrentPlan {
 sealed interface PlanState {
     /** Nothing picked. */
     data object Empty : PlanState
-    data class Loading(val last: SavedPlan?) : PlanState
+    /**
+     * [last] is the stored plan for exactly these picks. [kept] is the stored plan when picks were only
+     * taken out since (same mode and channels): the planner shows it without them, so it keeps its place.
+     */
+    data class Loading(val last: SavedPlan?, val kept: SavedPlan? = null) : PlanState
     data class Ready(val plan: SavedPlan) : PlanState
-    data class Failed(val error: SyncError, val last: SavedPlan?) : PlanState
+    data class Failed(val error: SyncError, val last: SavedPlan?, val kept: SavedPlan? = null) : PlanState
 }
 
 /** Where the last plan is kept, so the planner shows it without a connection. */
@@ -161,6 +165,9 @@ class Planner(
 
     /** Ids of the picked programmes. */
     val picked: Flow<Set<Long>> = picks.map { list -> list.map { it.event }.toSet() }
+
+    /** [picked] as it is now: where a screen collects it, its first frame already shows the picks. */
+    fun pickedNow(): Set<Long> = picks.value.map { it.event }.toSet()
 
     /** Picks: the website's "+ Plan" adds at the end; removing takes it out. At most [Selection.MAX]. */
     fun setPicked(event: Long, on: Boolean) {
@@ -334,8 +341,10 @@ class Planner(
         .flatMapLatest { (r, epg) ->
             if (r == null) flowOf<PlanState>(PlanState.Empty) else flow<PlanState> {
                 val key = keyOf(r)
-                val last = if (keep) withContext(Dispatchers.IO) { store.load() }?.takeIf { it.key == key } else null
-                emit(PlanState.Loading(last))
+                val stored = if (keep) withContext(Dispatchers.IO) { store.load() } else null
+                val last = stored?.takeIf { it.key == key }
+                val kept = stored?.takeIf { last == null && onlyTakenOut(it.key, key) }
+                emit(PlanState.Loading(last, kept))
                 // Taps in a row (remove, star, …) settle into one request.
                 delay(SETTLE_MS)
                 emit(
@@ -344,17 +353,26 @@ class Planner(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiException) {
-                        PlanState.Failed(if (e.status == 429) SyncError.RateLimited else SyncError.Server, last)
+                        PlanState.Failed(if (e.status == 429) SyncError.RateLimited else SyncError.Server, last, kept)
                     } catch (_: IOException) {
-                        PlanState.Failed(SyncError.Offline, last)
+                        PlanState.Failed(SyncError.Offline, last, kept)
                     } catch (_: SerializationException) {
-                        PlanState.Failed(SyncError.Server, last)
+                        PlanState.Failed(SyncError.Server, last, kept)
                     },
                 )
             }
         }
         // Off the main thread: the settle delay and the request run on a background clock.
         .flowOn(Dispatchers.Default)
+
+    /** Whether the plan for [before] differs from [after] only by picks taken out (not starred, moved or added). */
+    private fun onlyTakenOut(before: String, after: String): Boolean {
+        val (picksBefore, restBefore) = before.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        val (picksAfter, restAfter) = after.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        if (restBefore != restAfter) return false
+        val was = picksBefore.split(".").toSet()
+        return picksAfter.split(".").filter { it.isNotEmpty() }.all { it in was }
+    }
 
     private fun keyOf(r: ApiPlanRequest) =
         r.picks.joinToString(".") { it.event.toString(36) + if (it.important) "!" else "" } + "|" + r.mode + "|" + r.skipChannels.joinToString(",")

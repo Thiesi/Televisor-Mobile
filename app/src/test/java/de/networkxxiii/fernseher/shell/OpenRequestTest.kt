@@ -101,7 +101,8 @@ class OpenRequestTest {
         assertEquals(OpenRequest.KeptSearches, OpenRequest.from(ApplicationProvider.getApplicationContext(), OpenRequest.KeptSearches.intent(ApplicationProvider.getApplicationContext())))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read("$site/?t=2026-12-09T20:00"))
         assertEquals(OpenRequest.ToTab(Tab.Guide), read(site))
-        // The station writes the host Televisor.NETWORKXXIII.de, as do the shared links (the app's and the website's).
+        // The station writes the host Televisor.NETWORKXXIII.de; such a link may still reach the app (the shared
+        // links stay lowercase, as Android checks a verified host exactly).
         assertEquals(OpenRequest.Shared("2n.2p!"), read("https://Televisor.NETWORKXXIII.de/planner?p=2n.2p!"))
         assertEquals(OpenRequest.Programme(3), read("HTTPS://TELEVISOR.NETWORKXXIII.DE/event/3"))
         assertEquals(OpenRequest.Programme(3), read(Share.programmeUrl(3)))
