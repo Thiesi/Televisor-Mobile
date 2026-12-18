@@ -98,6 +98,7 @@ import de.networkxxiii.fernseher.core.data.AccountState
 import androidx.compose.ui.res.pluralStringResource
 import de.networkxxiii.fernseher.guide.hairlineBelow
 import de.networkxxiii.fernseher.reminders.ReminderSection
+import de.networkxxiii.fernseher.shell.OpenRequest
 import de.networkxxiii.fernseher.shell.SharedPlanRoute
 import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.shell.uiLanguage
@@ -148,7 +149,7 @@ object PlannerTags {
 }
 
 /** The website's planner link for a selection. */
-fun shareUrl(picks: List<Pick>) = "https://televisor.networkxxiii.de/planner?p=" + Selection.encode(picks)
+fun shareUrl(picks: List<Pick>) = "https://${OpenRequest.SHOWN_HOST}/planner?p=" + Selection.encode(picks)
 
 /**
  * The planner's account parts (M9), signed in: which picks a kept search made, new finds not yet

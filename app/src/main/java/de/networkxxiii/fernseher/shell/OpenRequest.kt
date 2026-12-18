@@ -65,8 +65,11 @@ sealed interface OpenRequest {
     }
 
     companion object {
-        /** The website's host: its links open in the app (App Links). */
+        /** The website's host: its links open in the app (App Links). Hosts are matched without regard to case. */
         const val HOST = "televisor.networkxxiii.de"
+
+        /** The host as the station writes it in shared links (Televisor.NETWORKXXIII.de). */
+        const val SHOWN_HOST = "Televisor.NETWORKXXIII.de"
 
         private const val EXTRA_PROGRAMME = "de.networkxxiii.fernseher.extra.PROGRAMME"
         private const val EXTRA_PLAY = "de.networkxxiii.fernseher.extra.PLAY"
@@ -111,10 +114,11 @@ sealed interface OpenRequest {
          * The page for a website link, as the website's own routes read it: `/event/<id>`,
          * `/channel/<slug>?d=<date>`, `/planner?p=<code>`, `/planner`, `/planner/past?d=<date>`,
          * `/planner/searches` and the start page; and the
-         * sign-in's way back, `/app/callback`, and the sign-up's, `/app/registered`. Anything else, or another host, is null.
+         * sign-in's way back, `/app/callback`, and the sign-up's, `/app/registered`, in any case of the host
+         * (the station writes it Televisor.NETWORKXXIII.de). Anything else, or another host, is null.
          */
         fun fromLink(uri: Uri): OpenRequest? {
-            if (uri.scheme != "https" || uri.host != HOST) return null
+            if (!"https".equals(uri.scheme, ignoreCase = true) || !HOST.equals(uri.host, ignoreCase = true)) return null
             val parts = uri.pathSegments.orEmpty()
             return when {
                 parts.isEmpty() -> ToTab(Tab.Guide)

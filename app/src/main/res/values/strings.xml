@@ -244,7 +244,7 @@
     <string name="account_no_browser">Kein Browser für die Anmeldung gefunden.</string>
     <string name="account_privacy">Datenschutz</string>
     <!-- The privacy page's section on the app, in this language (published 2026-12-15). -->
-    <string name="account_privacy_url">https://NetWorkXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek</string>
+    <string name="account_privacy_url">https://NETWORKXXIII.de/datenschutz/#dienst-fernsehprogramm-und-mediathek</string>
     <string name="account_create">Konto erstellen</string>
     <string name="account_create_note">Noch kein Konto? „Konto erstellen“ öffnet NETWORK XXIII im Browser. Nach der Bestätigung deiner E-Mail-Adresse wählst du ein Passwort, dann geht es hier mit der Anmeldung weiter.</string>
     <!-- Televisor sends this on to the station's sign-up form for Televisor, which comes back to /app/registered. -->
