@@ -157,7 +157,8 @@ class LibraryTest {
         val link = Intent(Intent.ACTION_VIEW, Uri.parse("https://televisor.networkxxiii.de/event/3")).setClass(app, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(link).use {
             waitForTag(ProgrammeTags.download(77))
-            assertTrue(calls.toString(), calls.any { it.startsWith("GET /api/v1/me/downloads?lang=de&media=76%2C77") || it.startsWith("GET /api/v1/me/downloads?lang=de&media=76,77") })
+            // The button may come from an earlier answer: wait for the page's own question about its media.
+            waitFor { calls.any { it.startsWith("GET /api/v1/me/downloads?lang=de&media=76%2C77") || it.startsWith("GET /api/v1/me/downloads?lang=de&media=76,77") } }
             // Only a stream: nothing to download for 76.
             assertTrue(!shown(ProgrammeTags.download(76)))
             click(ProgrammeTags.quality(77, "normal"))
