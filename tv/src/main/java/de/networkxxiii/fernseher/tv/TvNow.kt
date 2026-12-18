@@ -83,7 +83,7 @@ class TvNowViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ids of the picked programmes: marked in the rows. */
     val picked: StateFlow<Set<Long>> =
-        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     val programmes: StateFlow<List<Programme>?> = window
         .flatMapLatest { from -> data.guide.programmes(from, from.plus(WINDOW)) }

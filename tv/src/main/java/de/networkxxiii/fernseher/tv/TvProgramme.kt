@@ -94,7 +94,7 @@ class TvProgrammeViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val picked: StateFlow<Set<Long>> =
-        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     private var loading: Job? = null
 

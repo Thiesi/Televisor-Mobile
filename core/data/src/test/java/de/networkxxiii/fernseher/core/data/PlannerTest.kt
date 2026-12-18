@@ -100,6 +100,28 @@ class PlannerTest {
     }
 
     @Test
+    fun onlyPicksTakenOutKeepTheLastPlanInPlaceWhileItIsAskedAgain() = runTest {
+        planner.setPicked(1, true)
+        planner.setPicked(2, true)
+        planner.setPicked(3, true)
+        val before = (planner.current() as CurrentPlan.Known).plan
+        // Two taken out: the plan for all three stays on hand until the new one is in.
+        planner.removeAll(setOf(2L, 3L))
+        val removing = planner.state.first() as PlanState.Loading
+        assertNull(removing.last)
+        assertEquals(before.key, removing.kept?.key)
+        // Starred, added or another mode: not the same plan minus some rows, so nothing is kept.
+        planner.setImportant(1, true)
+        assertNull((planner.state.first() as PlanState.Loading).kept)
+        planner.setImportant(1, false)
+        planner.setPicked(4, true)
+        assertNull((planner.state.first() as PlanState.Loading).kept)
+        planner.setPicked(4, false)
+        planner.setMode(PlanMode.entries.first { it != planner.mode.value })
+        assertNull((planner.state.first() as PlanState.Loading).kept)
+    }
+
+    @Test
     fun aPickTakenOutOfflineLeavesTheRestOfThePlanToDrawThenAsksAgain() = runTest {
         planner.setPicked(1, true)
         planner.setPicked(2, true)

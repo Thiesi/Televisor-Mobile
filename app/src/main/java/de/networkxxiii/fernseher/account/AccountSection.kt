@@ -96,7 +96,10 @@ fun startSignIn(context: Context) {
 }
 
 /** The station's sign-up form for Televisor, through Televisor's own address. */
-private fun openSignUp(context: Context, data: FernseherData) = openTab(context, context.getString(R.string.account_create_url), data)
+private fun openSignUp(context: Context, data: FernseherData) {
+    SignUpReturn.started(context, data.clock)
+    openTab(context, context.getString(R.string.account_create_url), data)
+}
 
 /** A Custom Tab for the station's sign-in or sign-up pages; without a browser, the account section says so. */
 private fun openTab(context: Context, url: String, data: FernseherData) {

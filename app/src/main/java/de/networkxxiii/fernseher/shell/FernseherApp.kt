@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.remember
 import de.networkxxiii.fernseher.planner.PlannerScreen
+import de.networkxxiii.fernseher.account.SignUpReturn
 import de.networkxxiii.fernseher.planner.SharedPlanScreen
 import de.networkxxiii.fernseher.guide.PickActions
 import de.networkxxiii.fernseher.guide.LocalPickActions
@@ -153,10 +154,14 @@ fun FernseherApp(
                 data.completeSignIn(opened)
                 select(Tab.Settings)
             }
-            // Back from creating an account: on to the sign-in, which asks for the new password once.
+            // Back from creating an account: on to the sign-in, which asks for the new password once;
+            // only for a sign-up started here, and not while signed in or finishing a sign-in.
             is OpenRequest.Registered -> {
                 select(Tab.Settings)
-                if (FernseherData.get(context).account.state.value !is AccountState.SignedIn) startSignIn(context)
+                val fernseher = FernseherData.get(context)
+                val ours = SignUpReturn.take(context, fernseher.clock)
+                val account = fernseher.account
+                if (ours && account.state.value !is AccountState.SignedIn && !account.working.value) startSignIn(context)
             }
         }
         onOpened()

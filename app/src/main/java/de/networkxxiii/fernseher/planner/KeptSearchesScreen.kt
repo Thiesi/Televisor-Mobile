@@ -108,7 +108,7 @@ class KeptSearchesViewModel(app: Application) : AndroidViewModel(app) {
     fun genres(lang: String): Flow<List<Genre>> = data.guide.genres(lang)
 
     /** What is in the planner now: a search's additions still there can be taken out together. */
-    val picked: StateFlow<Set<Long>> = data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val picked: StateFlow<Set<Long>> = data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     fun removePicks(events: Set<Long>) = data.planner.removeAll(events)
 

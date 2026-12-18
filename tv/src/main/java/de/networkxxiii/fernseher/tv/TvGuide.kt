@@ -110,7 +110,7 @@ class TvGuideViewModel(app: Application) : AndroidViewModel(app) {
     val hidden: StateFlow<Set<String>> = data.settings.hiddenGenres
 
     val picked: StateFlow<Set<Long>> =
-        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        data.planner.picked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), data.planner.pickedNow())
 
     /** Null until the day's programmes are there. */
     val channels: StateFlow<List<TvChannelDay>?> = combine(chosen, today, ::Pair)

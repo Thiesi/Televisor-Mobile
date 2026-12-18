@@ -65,7 +65,8 @@ fun StaleNotice(status: DataStatus?, now: Instant, modifier: Modifier = Modifier
 
 /**
  * The settings' section about the programme data on the device. Syncing now is pulling the page down,
- * as in Now and the guide; for TalkBack the section carries it as an action.
+ * as in Now and the guide; for TalkBack the line that says so carries it as an action (a line TalkBack
+ * stops on: the section itself is no stop of its own).
  */
 @Composable
 fun DataSection(status: DataStatus?, now: Instant, onSync: () -> Unit, modifier: Modifier = Modifier) {
@@ -73,11 +74,7 @@ fun DataSection(status: DataStatus?, now: Instant, onSync: () -> Unit, modifier:
     val today = Formats.calendarDay(now)
     val syncNow = stringResource(R.string.sync_now)
     Column(
-        modifier
-            .testTag(DataTags.SECTION)
-            .semantics(mergeDescendants = false) {
-                customActions = listOf(CustomAccessibilityAction(syncNow) { onSync(); true })
-            },
+        modifier.testTag(DataTags.SECTION),
         verticalArrangement = Arrangement.spacedBy(Spacing.S),
     ) {
         Text(
@@ -119,7 +116,10 @@ fun DataSection(status: DataStatus?, now: Instant, onSync: () -> Unit, modifier:
             stringResource(if (status?.syncing == true) R.string.sync_running else R.string.sync_pull),
             style = MaterialTheme.typography.bodySmall,
             color = StationColors.TextMuted,
-            modifier = Modifier.testTag(DataTags.SYNC_HINT).semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.testTag(DataTags.SYNC_HINT).semantics {
+                liveRegion = LiveRegionMode.Polite
+                customActions = listOf(CustomAccessibilityAction(syncNow) { onSync(); true })
+            },
         )
     }
 }

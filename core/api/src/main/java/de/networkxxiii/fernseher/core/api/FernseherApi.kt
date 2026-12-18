@@ -329,7 +329,8 @@ class FernseherApi(
     private suspend fun readOnce(request: Request): Response {
         val first = http.newCall(request).await()
         if (first.code !in GATEWAY) return first
-        first.close()
+        // Closing may read off the rest of the error page: a socket read, never on the caller's thread.
+        withContext(Dispatchers.IO) { first.close() }
         delay(retryAfter.toMillis())
         return http.newCall(request).await()
     }

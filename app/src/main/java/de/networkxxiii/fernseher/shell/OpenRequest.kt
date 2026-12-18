@@ -65,11 +65,12 @@ sealed interface OpenRequest {
     }
 
     companion object {
-        /** The website's host: its links open in the app (App Links). Hosts are matched without regard to case. */
+        /**
+         * The website's host: its links open in the app (App Links). Links the app makes keep it in
+         * lowercase, although the station writes it Televisor.NETWORKXXIII.de: Android checks a link's
+         * verified host exactly, so a capitalised one opens the browser. Links read here may come in any case.
+         */
         const val HOST = "televisor.networkxxiii.de"
-
-        /** The host as the station writes it in shared links (Televisor.NETWORKXXIII.de). */
-        const val SHOWN_HOST = "Televisor.NETWORKXXIII.de"
 
         private const val EXTRA_PROGRAMME = "de.networkxxiii.fernseher.extra.PROGRAMME"
         private const val EXTRA_PLAY = "de.networkxxiii.fernseher.extra.PLAY"
