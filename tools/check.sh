@@ -161,7 +161,8 @@ stress_stop() {
     done
     if adb_port_busy; then echo "NOTE: something still listens on port $ADB_PORT"; left=1; fi
     # Only looks: an emulator that left its group would block the other project's next job.
-    if pgrep -u "$(id -u)" -f 'qemu-system-' >/dev/null 2>&1; then echo "NOTE: an emulator process is still running"; left=1; fi
+    # By process name (comm, at most 15 characters), as the runner checks it: a command line could match by accident.
+    if ps -u "$(id -u)" -o comm= 2>/dev/null | grep -q '^qemu-system'; then echo "NOTE: an emulator process is still running"; left=1; fi
     stress_groups=()
     stress_emu=""
     stress_started=""
