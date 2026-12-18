@@ -140,7 +140,8 @@ jobs:
       # To compare with the line before launch and the emulator's "Sending adb public key" (the adb-key race).
       - name: adb key after a failure
         if: failure()
-        run: echo "adb public key sha256 after: $(cut -d' ' -f1 "$HOME/.android/adbkey.pub" | tr -d '\n' | sha256sum | cut -d' ' -f1)"
+        run: |
+          echo "adb public key sha256 after: $(cut -d' ' -f1 "$HOME/.android/adbkey.pub" | tr -d '\n' | sha256sum | cut -d' ' -f1)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
