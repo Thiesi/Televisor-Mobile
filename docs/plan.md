@@ -224,7 +224,7 @@ Started 2026-12-19 on the owner's word: Europe-wide (all European countries Play
 | 7.3 | Production release, phone and TV | Live on Play |
 | 7.4 | Optional: F-Droid (no Google dependencies anyway) | Owner decides |
 
-Play's product requirements from 15 February 2027 (developer update, 2026-12-09): memory (anonymous RSS plus swap, and bitmap memory) below the documented P90 thresholds on phones and tablets, read from Android vitals once there are users; and at least 25 % DEX optimisation for apps with more than 10 MB of DEX. The release build already runs R8 with optimisation and resource shrinking, and its DEX is 3.3 MB (0.3.0), so the DEX rule doesn't apply. Before 7.3: profile the guide grid's memory and check Android vitals' memory figures.
+Play's product requirements from 15 February 2027 (developer update, 2026-12-09): memory (anonymous RSS plus swap, and bitmap memory) below the documented P90 thresholds on phones and tablets, read from Android vitals once there are users; and at least 25 % DEX optimisation for apps with more than 10 MB of DEX. The release build already runs R8 with optimisation and resource shrinking, and its DEX is 3.3 MB (0.3.0), so the DEX rule doesn't apply. Before 7.3: profile the guide grid's memory and check Android vitals' memory figures. *Measured 2026-12-19* (Play-signed 0.12.1, Android 17 phone emulator, grid scrolled over three days): anonymous RSS 70 MB plus 8 MB swap in the foreground and the same in the background; bitmap memory about 19 KB. Play's thresholds (P90 over 7 days, enforced from 15 February 2027): for apps at least 1 GB in the background and 2 GB in the foreground (4 GB phones), bitmaps 200 MB in the background. Android vitals still to be read once there are users.
 
 ## 7. Later, maybe
 
