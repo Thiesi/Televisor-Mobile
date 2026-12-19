@@ -215,6 +215,8 @@ The website added past plans, kept searches and removing a pick in one call (rel
 
 ### M7: Public release
 
+Started 2026-12-19 on the owner's word: Europe-wide (all European countries Play offers), first public version 1.0.0 (versionCode 14, no code change from 0.12.1).
+
 | Slice | Content | Done when |
 |---|---|---|
 | 7.1 | Store listing de/en, screenshots (phone, TV), content rating, Data safety form, privacy policy link | Listing complete |

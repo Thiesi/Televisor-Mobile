@@ -15,8 +15,8 @@ android {
         applicationId = "de.networkxxiii.televisor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.12.1"
+        versionCode = 14
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     androidResources {
