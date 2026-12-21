@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Surface
+import de.networkxxiii.fernseher.core.data.AirState
 import de.networkxxiii.fernseher.core.data.DataStatus
 import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.core.data.Formats
@@ -66,6 +67,8 @@ import kotlinx.coroutines.launch
 
 object TvTags {
     const val APP = "tv_app"
+    const val OFF_AIR = "tv_off_air"
+    const val OFF_AIR_RETRY = "tv_off_air_retry"
     fun tab(tab: TvTab) = "tv_tab_${tab.name.lowercase()}"
     fun screen(tab: TvTab) = "tv_screen_${tab.name.lowercase()}"
     const val NOW_LIST = "tv_now_list"
@@ -119,8 +122,17 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { data.reminderInputs.collect { TvHost.reminders(app) } }
     }
 
+    /** Televisor's switch: while it refuses this person, the TV shows only the off-air page. */
+    val air: StateFlow<AirState> = data.onAir.state
+
+    /** Asks Televisor whether it is on (the state follows from its answer). */
+    suspend fun askOnAir() {
+        data.onAir.check()
+    }
+
     /** When the app comes to the front: sync unless the last complete sync is recent (as on the phone). */
     fun syncIfDue() {
+        data.checkOnAir()
         data.syncInBackground(SYNC_ON_START_AFTER)
         data.syncAccount()
     }
@@ -157,6 +169,12 @@ fun tvLanguage(): String = stringResource(de.networkxxiii.fernseher.core.ui.R.st
  */
 @Composable
 fun TvApp(request: Long? = null, onRequest: () -> Unit = {}, vm: TvViewModel = viewModel()) {
+    // Televisor is off for this person: only the off-air page; a reminder's programme waits.
+    val air by vm.air.collectAsStateWithLifecycle()
+    if (air.refused) {
+        TvOffAir(vm, air)
+        return
+    }
     val status by vm.status.collectAsStateWithLifecycle()
     val now by rememberTvNow(vm.clock)
     var tab by rememberSaveable { mutableStateOf(TvTab.Now) }

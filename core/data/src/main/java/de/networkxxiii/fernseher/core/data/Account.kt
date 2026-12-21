@@ -432,4 +432,4 @@ sealed interface PairOutcome {
 }
 
 /** Changes [this] in one write (core-ktx's `edit {}`, which this module doesn't depend on). */
-private inline fun SharedPreferences.change(block: SharedPreferences.Editor.() -> Unit) = edit().apply(block).apply()
+internal inline fun SharedPreferences.change(block: SharedPreferences.Editor.() -> Unit) = edit().apply(block).apply()

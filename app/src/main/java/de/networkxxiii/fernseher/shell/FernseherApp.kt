@@ -100,6 +100,12 @@ fun FernseherApp(
     opened: OpenRequest? = null,
     onOpened: () -> Unit = {},
 ) {
+    // Televisor is off for this person: only the off-air page, nothing from the cache.
+    val air by data.air.collectAsStateWithLifecycle()
+    if (air.refused) {
+        OffAirGate(data, air, opened, onOpened)
+        return
+    }
     val status by data.status.collectAsStateWithLifecycle()
     val now by rememberNow(data.clock)
     // Each time the app comes to the front: sync unless the last sync is recent; then, while it stays

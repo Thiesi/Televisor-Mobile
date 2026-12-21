@@ -3,6 +3,8 @@ package de.networkxxiii.fernseher
 import android.app.Application
 import androidx.work.WorkManager
 import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.OnAir
+import de.networkxxiii.fernseher.core.data.OnAirWorker
 import de.networkxxiii.fernseher.planner.KeptSearchNotifications
 import de.networkxxiii.fernseher.widgets.PickRemoval
 import de.networkxxiii.fernseher.core.data.SyncWorker
@@ -21,6 +23,12 @@ class FernseherApplication : Application() {
         SyncWorker.afterSync = { context ->
             ReminderWorker.update(context)
             Widgets.update(context)
+        }
+        // Televisor switched off or on again: the widgets follow; while off, a background check now and
+        // then (only for widgets: the app itself asks when it comes to the front).
+        OnAir.changed = { state ->
+            Widgets.update(this)
+            if (state.refused && Widgets.placed(this)) OnAirWorker.schedule(this)
         }
         ReminderNotifications.createChannel(this)
         connectAccount(this)

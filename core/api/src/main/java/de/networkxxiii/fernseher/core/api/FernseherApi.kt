@@ -1,6 +1,7 @@
 package de.networkxxiii.fernseher.core.api
 
 import java.io.IOException
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -36,6 +38,25 @@ open class ApiException(val status: Int, message: String, val code: String? = nu
     val text: String = message
 }
 
+/**
+ * Televisor is switched off for this person (503 `off_air`): only accounts with the downloads grant
+ * may use it meanwhile. [since] is when it went off; [note] is the owner's own line ("Back around
+ * 18:00"), in whatever language he wrote it, to be shown as it is.
+ */
+class OffAirException(message: String, val since: Instant?, val note: String?) : ApiException(503, message, OFF_AIR)
+
+/** What an answer from Televisor said about its switch (never a proxy's page, which says nothing). */
+sealed interface AirSignal {
+    /** An ordinary answer; [mode] is the switch's state from its header, null while Televisor is on. */
+    data class Answered(val mode: String?) : AirSignal
+
+    /** Refused: off, and this person may not use it meanwhile. */
+    data class Refused(val error: OffAirException) : AirSignal
+}
+
+/** The code of Televisor's refusal while it is switched off. */
+const val OFF_AIR = "off_air"
+
 /** A write's `If-Match` was out of date (412 `stale`): someone changed it meanwhile; [current] is its value now (JSON). */
 class StaleException(message: String, val current: String) : ApiException(412, message, "stale")
 
@@ -57,6 +78,12 @@ class FernseherApi(
     /** How long a GET waits before it is asked once more after a 502–504. */
     private val retryAfter: java.time.Duration = java.time.Duration.ofSeconds(1),
 ) {
+    /**
+     * Told of the switch's state with every answer from Televisor (on OkHttp's or the IO threads): set
+     * once by the data layer. The header is on every API answer while the switch isn't on.
+     */
+    @Volatile var onAir: (AirSignal) -> Unit = {}
+
     suspend fun info(etag: String? = null): Fetched<ApiInfo> = get(url(), etag, ApiInfo.serializer())
 
     suspend fun channels(etag: String? = null): Fetched<ApiChannelList> =
@@ -88,7 +115,7 @@ class FernseherApi(
             .header("User-Agent", userAgent)
             .post(body)
             .build()
-        val response = http.newCall(call).await()
+        val response = exchange(call)
         return withContext(Dispatchers.IO) { response.use { fresh(read(it, ApiPlanResult.serializer())) } }
     }
 
@@ -277,7 +304,7 @@ class FernseherApi(
             }
             .method(method, json?.toRequestBody(JSON))
             .build()
-        val response = http.newCall(request).await()
+        val response = exchange(request)
         if (!response.isSuccessful) throw withContext(Dispatchers.IO) { response.use { error(it) } }
         return response
     }
@@ -327,12 +354,20 @@ class FernseherApi(
      * (its connection to Televisor dropped, or Televisor is restarting): a read is safe to repeat.
      */
     private suspend fun readOnce(request: Request): Response {
-        val first = http.newCall(request).await()
-        if (first.code !in GATEWAY) return first
+        val first = exchange(request)
+        // Televisor's own 503 (switched off, with its header) is an answer, not a dropped connection.
+        if (first.code !in GATEWAY || first.header(OFF_AIR_HEADER) != null) return first
         // Closing may read off the rest of the error page: a socket read, never on the caller's thread.
         withContext(Dispatchers.IO) { first.close() }
         delay(retryAfter.toMillis())
-        return http.newCall(request).await()
+        return exchange(request)
+    }
+
+    /** One request; an answer that went through (304 included) tells [onAir] the switch's state. */
+    private suspend fun exchange(request: Request): Response {
+        val response = http.newCall(request).await()
+        if (response.code < 400) onAir(AirSignal.Answered(response.header(OFF_AIR_HEADER)))
+        return response
     }
 
     private fun <T> read(response: Response, strategy: DeserializationStrategy<T>): Fetched<T> = when {
@@ -348,6 +383,17 @@ class FernseherApi(
         val body = runCatching { response.body.string() }.getOrDefault("")
         val detail = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), body).error }.getOrNull()
         val message = detail?.message?.ifEmpty { null } ?: response.message.ifEmpty { "error" }
+        // Only Televisor's own refusals (JSON) say anything about its switch; a proxy's page doesn't.
+        if (detail != null) {
+            if (response.code == 503 && detail.code == OFF_AIR) {
+                val off = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), body).offAir }.getOrNull()
+                val since = off?.since?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                val refused = OffAirException(message, since, off?.note?.trim()?.ifEmpty { null })
+                onAir(AirSignal.Refused(refused))
+                return refused
+            }
+            onAir(AirSignal.Answered(response.header(OFF_AIR_HEADER)))
+        }
         if (response.code == 412) {
             val current = runCatching { ApiJson.parseToJsonElement(body).jsonObject["current"]?.toString() }.getOrNull()
             if (current != null) return StaleException(message, current)
@@ -356,7 +402,10 @@ class FernseherApi(
     }
 
     @Serializable
-    private data class ErrorBody(val error: ErrorDetail)
+    private data class ErrorBody(val error: ErrorDetail, @SerialName("off_air") val offAir: OffAirDetail? = null)
+
+    @Serializable
+    private data class OffAirDetail(val mode: String? = null, val since: String? = null, val note: String? = null)
 
     @Serializable
     private data class ErrorDetail(val status: Int = 0, val message: String = "", val code: String? = null)
@@ -368,6 +417,9 @@ class FernseherApi(
         const val PLANNED_BEFORE_MAX = 300
         private val JSON = "application/json".toMediaType()
         private val GATEWAY = 502..504
+
+        /** The switch's state on every API answer while Televisor isn't simply on: `off` or `app-only`. */
+        const val OFF_AIR_HEADER = "X-Televisor-Off-Air"
     }
 }
 

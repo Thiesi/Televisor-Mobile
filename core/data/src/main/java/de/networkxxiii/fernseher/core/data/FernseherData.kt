@@ -40,7 +40,11 @@ class FernseherData(
     planStore: PlanStore = PlanStore.Memory(),
     vault: TokenVault = TokenVault.Memory(),
     accountPrefs: SharedPreferences? = null,
+    airPrefs: SharedPreferences? = null,
 ) {
+    /** Televisor's switch, as its answers tell it (every answer, from anywhere in the app). */
+    val onAir = OnAir(api, airPrefs).also { api.onAir = it::seen }
+
     /** The NETWORK XXIII account, if signed in (M4): sync of the settings with the website. */
     val account = Account(api, settings, vault, accountPrefs, clock)
 
@@ -81,6 +85,14 @@ class FernseherData(
     /** Finishes a sign-in the browser came back with, for the whole process (the screen may change meanwhile). */
     fun completeSignIn(code: String?, state: String?, error: String?, device: String, language: String) {
         scope.launch { account.complete(code, state, error, device, language) }
+    }
+
+    /**
+     * When a screen comes to the front: asks Televisor whether it is on, unless it answered in the
+     * last ten minutes (its own Retry-After); the screens follow the answer.
+     */
+    fun checkOnAir() {
+        scope.launch { onAir.check(ON_AIR_FRESH) }
     }
 
     /** Reads the account's settings and writes the device's changes, if signed in. */
@@ -160,11 +172,15 @@ class FernseherData(
         settings.hiddenGenres,
         planner.requestKey,
         guide.status.map { it.epgUpdated }.distinctUntilChanged(),
-    ) { lineup, hidden, key, epg -> listOf(lineup, hidden, key, epg) }.distinctUntilChanged()
+        onAir.state.map { it.refused }.distinctUntilChanged(),
+    ) { lineup, hidden, key, epg, refused -> listOf(lineup, hidden, key, epg, refused) }.distinctUntilChanged()
 
     companion object {
         /** How often a refused download makes the account be read again, at most. */
         private const val GRANT_READ_EVERY_MS = 60_000L
+
+        /** An answer from Televisor this recent says enough about its switch. */
+        val ON_AIR_FRESH: Duration = Duration.ofMinutes(10)
 
         @Volatile private var instance: FernseherData? = null
 
@@ -194,6 +210,7 @@ class FernseherData(
             // Outside backups (only settings.xml is backed up): the token and the account's name.
             vault = TokenVault.Keystore(context.getSharedPreferences("account_token", Context.MODE_PRIVATE)),
             accountPrefs = context.getSharedPreferences(Account.FILE, Context.MODE_PRIVATE),
+            airPrefs = context.getSharedPreferences(OnAir.FILE, Context.MODE_PRIVATE),
         )
 
         private fun versionName(context: Context): String =

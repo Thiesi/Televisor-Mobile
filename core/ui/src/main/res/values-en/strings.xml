@@ -6,4 +6,15 @@
     <string name="genre_hidden">hidden</string>
     <string name="ui_locale">en</string>
     <string name="field_clear">Clear</string>
+    <!-- Televisor switched off for the public (only accounts with the downloads grant may use it). -->
+    <string name="off_air_title">Off air</string>
+    <string name="off_air_text">Televisor is taking a break. We\'ll be back shortly.</string>
+    <!-- When it went off: a day and a time ("Tue 22/12 15:05"). -->
+    <string name="off_air_since">Since %1$s</string>
+    <string name="off_air_retry">Try again</string>
+    <string name="off_air_access">Accounts with access can sign in and keep using Televisor.</string>
+    <string name="off_air_no_access">Your account has no access during the break.</string>
+    <!-- A share while the website is off: the link opens only in the app. -->
+    <string name="off_air_share_app_only">Televisor\'s website is off for now: the link only opens where the app is installed.</string>
+    <string name="off_air_share_off">Televisor is off for the public: the link only opens in the app, with an account that has access.</string>
 </resources>

@@ -69,6 +69,15 @@ object WidgetViews {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** Televisor is off for this person: the frame, the break and the owner's [note]; a tap opens the app. */
+    fun offAir(context: Context, title: String, open: Tab, note: String?): RemoteViews {
+        val views = frame(context, title, open)
+        val text = context.getString(de.networkxxiii.fernseher.core.ui.R.string.off_air_text)
+        views.message(if (note != null) "$text\n$note" else text)
+        views.setOnClickPendingIntent(android.R.id.background, tab(context, open))
+        return views
+    }
+
     /** How many channel rows "now and next" shows at [heightDp]. */
     fun nowRows(context: Context, heightDp: Float): Int = fit(context, heightDp, NOW_ROW_DP)
 

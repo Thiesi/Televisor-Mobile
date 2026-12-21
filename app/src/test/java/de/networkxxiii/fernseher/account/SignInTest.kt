@@ -43,6 +43,8 @@ class SignInTest {
     private val data = TestDataRule {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                // Whether Televisor is on (the index, asked when the app comes to the front) isn't the account's business.
+                if (request.url.encodedPath == "/api/v1/") return MockResponse.Builder().code(404).build()
                 calls += "${request.method} ${request.url.encodedPath}"
                 return when (request.url.encodedPath) {
                     "/api/v1/auth/token" ->

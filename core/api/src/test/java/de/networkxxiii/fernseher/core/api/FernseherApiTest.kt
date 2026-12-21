@@ -70,6 +70,67 @@ class FernseherApiTest {
         assertEquals(4, server.requestCount)
     }
 
+    private fun offAir(note: String? = "Back around 18:00") = server.enqueue(
+        MockResponse.Builder().code(503)
+            .addHeader("Retry-After", "600")
+            .addHeader(FernseherApi.OFF_AIR_HEADER, "off")
+            .body(
+                """{"error":{"status":503,"code":"off_air","message":"Televisor ist gerade aus."},""" +
+                    """"off_air":{"mode":"off","since":"2026-12-22T14:05:00Z","note":${note?.let { "\"$it\"" } ?: "null"}}}""",
+            )
+            .build(),
+    )
+
+    @Test
+    fun switchedOffIsRefusedWithItsNoteAndNotAskedAgain() = runTest {
+        val seen = mutableListOf<AirSignal>()
+        api.onAir = { seen += it }
+        offAir()
+        try {
+            api.channels()
+            fail("off is a refusal")
+        } catch (e: OffAirException) {
+            assertEquals(503, e.status)
+            assertEquals(OFF_AIR, e.code)
+            assertEquals("Televisor ist gerade aus.", e.text)
+            assertEquals(Instant.parse("2026-12-22T14:05:00Z"), e.since)
+            assertEquals("Back around 18:00", e.note)
+        }
+        // Televisor's own 503 is its answer: not asked again as a dropped proxy connection would be.
+        assertEquals(1, server.requestCount)
+        assertEquals(1, seen.size)
+        assertTrue(seen.single() is AirSignal.Refused)
+        // Writes too, and a note left empty is none.
+        offAir(note = null)
+        try {
+            api.me("t")
+            fail("off is a refusal")
+        } catch (e: OffAirException) {
+            assertNull(e.note)
+        }
+    }
+
+    @Test
+    fun everyAnswerTellsTheSwitchButAProxyPageSaysNothing() = runTest {
+        val seen = mutableListOf<AirSignal>()
+        api.onAir = { seen += it }
+        server.enqueue(MockResponse.Builder().code(200).addHeader(FernseherApi.OFF_AIR_HEADER, "app-only").body(fixture("channels.json")).build())
+        api.channels()
+        server.enqueue(MockResponse.Builder().code(304).addHeader(FernseherApi.OFF_AIR_HEADER, "off").build())
+        assertEquals(Fetched.NotModified, api.channels("\"c1\""))
+        ok(fixture("channels.json"))
+        api.channels()
+        // Televisor's own refusals carry it too; a proxy's page (twice, so no answer gets through) doesn't.
+        server.enqueue(MockResponse.Builder().code(401).addHeader(FernseherApi.OFF_AIR_HEADER, "app-only").body("""{"error":{"status":401,"message":"no","code":"token"}}""").build())
+        runCatching { api.me("t") }
+        repeat(2) { server.enqueue(MockResponse.Builder().code(502).body("<html>standby</html>").build()) }
+        runCatching { api.channels() }
+        assertEquals(
+            listOf(AirSignal.Answered("app-only"), AirSignal.Answered("off"), AirSignal.Answered(null), AirSignal.Answered("app-only")),
+            seen,
+        )
+    }
+
     @Test
     fun readsChannelsWithTheirRegionalVariants() = runTest {
         ok(fixture("channels.json"))

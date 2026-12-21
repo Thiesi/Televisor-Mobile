@@ -17,7 +17,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import de.networkxxiii.fernseher.R
 import de.networkxxiii.fernseher.core.data.CurrentPlan
+import de.networkxxiii.fernseher.shell.Tab
 import de.networkxxiii.fernseher.core.data.FernseherData
 import java.time.Duration
 import java.time.Instant
@@ -100,6 +102,14 @@ object Widgets {
         network: Boolean,
         changes: MutableList<Instant?>,
     ) {
+        // Televisor is off for this person: the widgets say so and show nothing from the cache; no
+        // next drawing until it answers again (that draws them anew).
+        val air = data.onAir.state.value
+        if (air.refused) {
+            for (id in nowIds) manager.updateAppWidget(id, WidgetViews.offAir(context, context.getString(R.string.tab_now), Tab.Now, air.note))
+            for (id in pickIds) manager.updateAppWidget(id, WidgetViews.offAir(context, context.getString(R.string.widget_picks_title), Tab.Planner, air.note))
+            return
+        }
         if (nowIds.isNotEmpty()) {
             val lineup = data.lineup.first()
             val from = now.truncatedTo(ChronoUnit.HOURS)

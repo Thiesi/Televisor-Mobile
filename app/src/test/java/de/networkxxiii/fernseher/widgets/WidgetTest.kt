@@ -185,6 +185,29 @@ class WidgetTest {
 
     @Test
     @Config(qualifiers = "de")
+    fun whileTelevisorIsOffTheWidgetsSaySoAndShowNothingFromTheCache() = runBlocking {
+        val manager = shadowOf(AppWidgetManager.getInstance(app))
+        val now = manager.createWidget(NowWidgetProvider::class.java, R.layout.widget_loading)
+        val picks = manager.createWidget(PicksWidgetProvider::class.java, R.layout.widget_loading)
+        de.networkxxiii.fernseher.core.data.FernseherData.get(app).onAir.seen(
+            de.networkxxiii.fernseher.core.api.AirSignal.Refused(
+                de.networkxxiii.fernseher.core.api.OffAirException("aus", null, "Gegen 18 Uhr wieder da"),
+            ),
+        )
+        Widgets.draw(app, network = false)
+        val off = app.getString(de.networkxxiii.fernseher.core.ui.R.string.off_air_text) + "\nGegen 18 Uhr wieder da"
+        for (id in listOf(now, picks)) {
+            val shown = texts(manager.getViewFor(id))
+            assertTrue(shown.toString(), shown.contains(off))
+            assertTrue(shown.toString(), "Ein Fernsehfilm mit einem recht langen Titel über zwei Zeilen" !in shown)
+        }
+        // No next drawing: the widgets are drawn again when Televisor answers.
+        assertNull(shadowOf(app.getSystemService(AlarmManager::class.java)).nextScheduledAlarm)
+        Unit
+    }
+
+    @Test
+    @Config(qualifiers = "de")
     fun aPlacedWidgetIsDrawnFromTheCacheAndWaitsForTheNextBoundary() = runBlocking {
         val manager = shadowOf(AppWidgetManager.getInstance(app))
         val id = manager.createWidget(NowWidgetProvider::class.java, R.layout.widget_loading)

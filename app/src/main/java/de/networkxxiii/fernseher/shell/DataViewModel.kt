@@ -25,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import de.networkxxiii.fernseher.core.data.AccountState
+import de.networkxxiii.fernseher.core.data.AirState
 
 /** The state of the device's programme data, and the two ways to sync it from the screens. */
 class DataViewModel(app: Application) : AndroidViewModel(app) {
@@ -35,6 +36,14 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
     /** Null until the cache has been read. */
     val status: StateFlow<DataStatus?> =
         data.guide.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Televisor's switch: while it refuses this person, the app shows only the off-air page. */
+    val air: StateFlow<AirState> = data.onAir.state
+
+    /** Asks Televisor whether it is on (the state follows from its answer). */
+    suspend fun askOnAir() {
+        data.onAir.check()
+    }
 
     /** Ids of the picked programmes, for the "+ Plan" toggles everywhere. */
     val picked: StateFlow<Set<Long>> =
@@ -70,6 +79,8 @@ class DataViewModel(app: Application) : AndroidViewModel(app) {
 
     /** When the app comes to the front: sync unless the last complete sync is recent. */
     fun syncIfDue() {
+        // Switched off meanwhile? Asked unless Televisor answered in the last ten minutes.
+        data.checkOnAir()
         data.syncInBackground(SYNC_ON_START_AFTER)
         // The account's settings are small: read them every time, to show changes made on the website.
         data.syncAccount()
