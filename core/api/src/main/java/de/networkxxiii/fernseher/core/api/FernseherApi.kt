@@ -3,6 +3,7 @@ package de.networkxxiii.fernseher.core.api
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -386,9 +387,25 @@ class FernseherApi(
 
     /** One request; an answer that went through (304 included) tells [onAir] the switch's state. */
     private suspend fun exchange(request: Request): Response {
-        val response = http.newCall(request).await()
-        if (response.code < 400) onAir(answered(response))
+        val numbered = request.newBuilder().tag(Asked::class.java, Asked(asked.incrementAndGet())).build()
+        val response = http.newCall(numbered).await()
+        if (response.code < 400) tell(response, answered(response))
         return response
+    }
+
+    /** The order in which requests went out. */
+    private class Asked(val number: Long)
+    private val asked = AtomicLong()
+    private var told = 0L
+
+    /** Tells [onAir], unless a request sent later has been answered already: its answer is the newer one. */
+    private fun tell(response: Response, signal: AirSignal) {
+        val number = response.request.tag(Asked::class.java)?.number ?: 0L
+        synchronized(asked) {
+            if (number < told) return
+            told = number
+            onAir(signal)
+        }
     }
 
     private fun <T> read(response: Response, strategy: DeserializationStrategy<T>): Fetched<T> = when {
@@ -416,10 +433,10 @@ class FernseherApi(
                 val off = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), body).offAir }.getOrNull()
                 val since = off?.since?.let { runCatching { Instant.parse(it) }.getOrNull() }
                 val refused = OffAirException(message, since, off?.note?.trim()?.ifEmpty { null })
-                onAir(AirSignal.Refused(refused))
+                tell(response, AirSignal.Refused(refused))
                 return refused
             }
-            onAir(answered(response))
+            tell(response, answered(response))
         }
         if (response.code == 412) {
             val current = runCatching { ApiJson.parseToJsonElement(body).jsonObject["current"]?.toString() }.getOrNull()

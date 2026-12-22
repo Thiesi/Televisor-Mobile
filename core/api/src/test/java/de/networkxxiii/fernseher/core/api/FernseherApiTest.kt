@@ -3,9 +3,15 @@ package de.networkxxiii.fernseher.core.api
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -129,6 +135,27 @@ class FernseherApiTest {
             listOf(AirSignal.Answered("app-only"), AirSignal.Answered("off"), AirSignal.Answered(null), AirSignal.Answered("app-only", signed = true)),
             seen,
         )
+    }
+
+    @Test
+    fun anAnswerToAnOlderRequestDoesNotOverrideANewerOne() = runTest {
+        val seen = mutableListOf<AirSignal>()
+        api.onAir = { seen += it }
+        val late = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (!request.url.encodedPath.endsWith("/channels")) return MockResponse.Builder().code(200).body("{}").build()
+                late.await(10, TimeUnit.SECONDS)
+                return MockResponse.Builder().code(503).addHeader(FernseherApi.OFF_AIR_HEADER, "off")
+                    .body("""{"error":{"status":503,"code":"off_air","message":"aus"},"off_air":{"mode":"off"}}""").build()
+            }
+        }
+        val older = async(Dispatchers.IO) { runCatching { api.channels() } }
+        server.takeRequest()
+        runCatching { api.info() }
+        late.countDown()
+        assertTrue("its own caller still learns of it", older.await().exceptionOrNull() is OffAirException)
+        assertEquals(listOf(AirSignal.Answered(null)), seen)
     }
 
     @Test

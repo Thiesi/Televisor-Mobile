@@ -26,6 +26,7 @@ import de.networkxxiii.fernseher.core.data.FernseherData
 import de.networkxxiii.fernseher.tv.TvActivity
 import de.networkxxiii.fernseher.tv.TvTab
 import de.networkxxiii.fernseher.tv.TvTags
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -51,10 +52,14 @@ class SwitchServer : ExternalResource() {
     val server = MockWebServer()
     val off = AtomicReference(true)
 
+    /** How many calls were refused. */
+    val refused = AtomicInteger()
+
     override fun before() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
                 if (off.get()) {
+                    refused.incrementAndGet()
                     MockResponse.Builder().code(503)
                         .addHeader(FernseherApi.OFF_AIR_HEADER, "off")
                         .addHeader("Retry-After", "600")
@@ -98,7 +103,9 @@ class OffAirTest {
         compose.onNodeWithTag(Tab.Now.screenTag).assertDoesNotExist()
         compose.onNodeWithTag(Tab.Now.navTag).assertDoesNotExist()
         compose.onNodeWithTag(OffAirTags.SIGN_IN).performScrollTo().assertIsDisplayed()
-        // Back on: "Try again" asks, and the app is there again.
+        // Back on: "Try again" asks, and the app is there again. (The page itself has asked once
+        // by then: it does so when it opens, and on its own answer it would go before the button is pressed.)
+        compose.waitUntil(10_000) { televisor.refused.get() >= 2 }
         televisor.off.set(false)
         compose.onNodeWithTag(OffAirTags.RETRY).performScrollTo().performClick()
         waitFor(Tab.Now.screenTag)
