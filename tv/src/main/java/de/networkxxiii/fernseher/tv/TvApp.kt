@@ -93,6 +93,7 @@ object TvTags {
     const val SIGN_OUT = "tv_sign_out"
     const val BANNER = "tv_banner"
     const val ABOUT = "tv_about"
+    const val SOURCES = "tv_sources"
     const val REMINDERS = "tv_reminders"
     const val REMINDERS_OFF = "tv_reminders_off"
     const val REMINDERS_NOT_EXACT = "tv_reminders_not_exact"

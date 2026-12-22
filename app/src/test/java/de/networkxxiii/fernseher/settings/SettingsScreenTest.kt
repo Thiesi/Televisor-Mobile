@@ -3,7 +3,9 @@ package de.networkxxiii.fernseher.settings
 import android.content.Context
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -108,6 +110,16 @@ class SettingsScreenTest {
         compose.onNodeWithTag(Tab.Now.navTag).performClick()
         assertTrue(top(NowTags.row("das-erste")) < top(NowTags.row("zdf")))
         compose.onAllNodes(hasTestTag(NowTags.row("kika"))).assertCountEquals(1)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h640dp-xhdpi")
+    fun theSourcesOfTheProgrammeDataAreNamedWithoutSigningIn() {
+        settings()
+        scrollTo(SettingsTags.SOURCES)
+        compose.onNodeWithTag(SettingsTags.SOURCES).assertIsDisplayed()
+            .assertTextEquals("Quellen der Programmdaten: ARD und ZDF.")
+        compose.onRoot().captureRoboImage("src/test/screenshots/settings-sources-320dp.png", roborazziOptions = options)
     }
 
     @Test

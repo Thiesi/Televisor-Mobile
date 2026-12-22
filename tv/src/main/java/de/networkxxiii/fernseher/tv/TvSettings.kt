@@ -57,6 +57,12 @@ fun TvSettingsScreen(status: DataStatus?, now: Instant, onRefresh: () -> Unit, m
             style = MaterialTheme.typography.bodyLarge,
             color = StationColors.Text,
         )
+        Text(
+            stringResource(de.networkxxiii.fernseher.core.ui.R.string.data_sources),
+            style = MaterialTheme.typography.bodyLarge,
+            color = StationColors.TextMuted,
+            modifier = Modifier.testTag(TvTags.SOURCES),
+        )
         val failure = when (status?.lastError.takeIf { status?.syncing != true }) {
             SyncError.Offline -> R.string.tv_sync_failed_offline
             SyncError.RateLimited -> R.string.tv_sync_failed_busy

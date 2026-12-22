@@ -8,10 +8,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import de.networkxxiii.fernseher.core.data.Reminder
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -22,10 +22,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
 import de.networkxxiii.fernseher.MainActivity
 import de.networkxxiii.fernseher.TestDataRule
 import de.networkxxiii.fernseher.TestFixtures
 import de.networkxxiii.fernseher.core.data.FernseherData
+import de.networkxxiii.fernseher.core.data.Reminder
 import de.networkxxiii.fernseher.shell.OpenRequest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -36,8 +39,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
 
 private const val TV = "w960dp-h540dp-land-television-mdpi"
 
@@ -92,6 +93,7 @@ class TvReminderTest {
         compose.onNodeWithTag(TvTags.reminder(0)).assertIsFocused()
         press(Key.DirectionDown)
         compose.onNodeWithTag(TvTags.SYNC).assertIsFocused()
+        compose.onNodeWithTag(TvTags.SOURCES).assertIsDisplayed().assertTextEquals("Quellen der Programmdaten: ARD und ZDF.")
         // The version line is the last thing on the page: focusable, so the page scrolls down to it.
         press(Key.DirectionDown)
         compose.onNodeWithTag(TvTags.ABOUT).assertIsFocused().assertIsDisplayed()

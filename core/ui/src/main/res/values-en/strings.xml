@@ -17,4 +17,6 @@
     <string name="off_air_share_off">Televisor is off for the public: the link only opens in the app, with an account that has access.</string>
     <!-- Televisor withholds the broadcasters' descriptions from the public for now (its minimal mode). -->
     <string name="description_withheld">The description isn\'t shown at the moment.</string>
+    <!-- Where the programme data comes from (the owner's wish; the website says it in its footer). Text only, no logos. -->
+    <string name="data_sources">Sources of the programme data: ARD and ZDF.</string>
 </resources>

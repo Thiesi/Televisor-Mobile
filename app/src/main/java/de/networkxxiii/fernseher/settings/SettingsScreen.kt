@@ -75,6 +75,7 @@ object SettingsTags {
     val SCREEN = Tab.Settings.screenTag
     const val SHOW_ALL_GENRES = "settings_show_all_genres"
     const val RESET_LINEUP = "settings_reset_lineup"
+    const val SOURCES = "settings_sources"
     fun hide(code: String) = "settings_hide_$code"
     fun channel(key: String) = "settings_channel_$key"
     fun show(key: String) = "settings_show_$key"
@@ -252,6 +253,12 @@ fun SettingsContent(
                 verticalArrangement = Arrangement.spacedBy(Spacing.M),
             ) {
                 DataSection(status, now, onSync = onSync)
+                Text(
+                    stringResource(de.networkxxiii.fernseher.core.ui.R.string.data_sources),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StationColors.TextMuted,
+                    modifier = Modifier.testTag(SettingsTags.SOURCES),
+                )
                 Text(stringResource(R.string.tagline), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Spacing.L))
                 Text(stringResource(R.string.network_name), style = MonoSmall, color = StationColors.TextMuted)
             }
