@@ -45,6 +45,12 @@ class FernseherData(
     /** Televisor's switch, as its answers tell it (every answer, from anywhere in the app). */
     val onAir = OnAir(api, airPrefs).also { api.onAir = it::seen }
 
+    /**
+     * The token for a programme's details, only for an account with the downloads grant: Televisor's
+     * minimal mode shows such accounts the broadcasters' descriptions. Any other request stays anonymous.
+     */
+    fun eventToken(): String? = if (accountSync.downloads.value) account.token() else null
+
     /** The NETWORK XXIII account, if signed in (M4): sync of the settings with the website. */
     val account = Account(api, settings, vault, accountPrefs, clock)
 
@@ -144,6 +150,13 @@ class FernseherData(
     val keptSearches = KeptSearches(api, account, accountSync, accountPrefs)
 
     init {
+        // Descriptions withheld or shown again: every cached day is read again in full, now.
+        onAir.detailChanged = {
+            scope.launch {
+                database.cache().forgetDayEtags()
+                syncer.sync()
+            }
+        }
         account.agreed = accountSync::remember
         account.forgotten = {
             accountSync.forget()

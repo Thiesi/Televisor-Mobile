@@ -157,6 +157,10 @@ interface CacheDao {
     @Query("UPDATE day SET checked_s = :at WHERE day = :day")
     suspend fun touchDay(day: Long, at: Long)
 
+    /** The next sync reads every day in full (descriptions withheld or shown again since). */
+    @Query("UPDATE day SET etag = NULL")
+    suspend fun forgetDayEtags()
+
     /** Drops what lies outside the synced range; a programme still running into it stays. */
     @Query("DELETE FROM programme WHERE end_s <= :fromS OR day > :lastDay")
     suspend fun pruneProgrammes(fromS: Long, lastDay: Long)

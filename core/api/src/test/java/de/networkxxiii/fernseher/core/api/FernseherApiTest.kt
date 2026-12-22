@@ -126,7 +126,29 @@ class FernseherApiTest {
         repeat(2) { server.enqueue(MockResponse.Builder().code(502).body("<html>standby</html>").build()) }
         runCatching { api.channels() }
         assertEquals(
-            listOf(AirSignal.Answered("app-only"), AirSignal.Answered("off"), AirSignal.Answered(null), AirSignal.Answered("app-only")),
+            listOf(AirSignal.Answered("app-only"), AirSignal.Answered("off"), AirSignal.Answered(null), AirSignal.Answered("app-only", signed = true)),
+            seen,
+        )
+    }
+
+    @Test
+    fun aProgrammeCarriesTheTokenOnlyWhenGivenAndSaysWhenItsDescriptionIsWithheld() = runTest {
+        val seen = mutableListOf<AirSignal>()
+        api.onAir = { seen += it }
+        val body = """{"id":3,"channel":"zdf","start":"2026-12-09T11:10:00Z","end":"2026-12-09T12:40:00Z","title":"Film","description":""}"""
+        server.enqueue(MockResponse.Builder().code(200).addHeader(FernseherApi.DETAIL_HEADER, "minimal").body(body).build())
+        assertTrue(api.event(3).withheld)
+        assertNull(server.takeRequest().headers["Authorization"])
+        server.enqueue(MockResponse.Builder().code(200).addHeader(FernseherApi.DETAIL_HEADER, "full").body(body.replace("\"description\":\"\"", "\"description\":\"Text\"")).build())
+        val full = api.event(3, token = "tok")
+        assertFalse(full.withheld)
+        assertEquals("Text", full.description)
+        assertEquals("Bearer tok", server.takeRequest().headers["Authorization"])
+        // Without the minimal mode there is no header: an empty description is one that wasn't sent.
+        server.enqueue(MockResponse.Builder().code(200).body(body).build())
+        assertFalse(api.event(3).withheld)
+        assertEquals(
+            listOf(AirSignal.Answered(null, "minimal", false), AirSignal.Answered(null, "full", true), AirSignal.Answered(null, null, false)),
             seen,
         )
     }

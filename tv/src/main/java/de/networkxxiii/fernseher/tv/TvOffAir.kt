@@ -107,7 +107,6 @@ fun TvOffAir(vm: TvViewModel, air: AirState) {
                 modifier = Modifier.focusRequester(retry).testTag(TvTags.OFF_AIR_RETRY),
             )
         }
-        Text(stringResource(UiR.string.off_air_access), style = MaterialTheme.typography.bodyLarge, color = StationColors.TextMuted, modifier = Modifier.width(720.dp))
         TvAccountSection()
     }
 }

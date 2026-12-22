@@ -54,8 +54,27 @@ class OnAir(
     /** When Televisor last answered at all (elapsed time); 0 before the first answer in this process. */
     @Volatile private var lastAnswer = 0L
 
+    /**
+     * Whether Televisor withholds the broadcasters' descriptions from the public (its minimal mode),
+     * as its anonymous answers say; null until the first. Signed answers may see more, so they don't count.
+     */
+    @Volatile private var withheld: Boolean? = prefs?.takeIf { it.contains(WITHHELD) }?.getBoolean(WITHHELD, false)
+
+    /** Set by the data layer: the minimal mode went on or off, so the cached days are read again. */
+    @Volatile var detailChanged: () -> Unit = {}
+
     fun seen(signal: AirSignal) {
         lastAnswer = elapsed().coerceAtLeast(1L)
+        if (signal is AirSignal.Answered && !signal.signed) {
+            val now = signal.detail?.trim() == "minimal"
+            val before = withheld
+            if (before != now) {
+                withheld = now
+                prefs?.change { putBoolean(WITHHELD, now) }
+                // The first answer only says how things are; a change afterwards makes the days stale.
+                if (before != null) detailChanged()
+            }
+        }
         val next = when (signal) {
             is AirSignal.Answered -> AirState(mode(signal.mode))
             is AirSignal.Refused -> AirState(AirMode.Off, refused = true, since = signal.error.since, note = signal.error.note)
@@ -104,6 +123,7 @@ class OnAir(
         private const val REFUSED = "refused"
         private const val SINCE = "since"
         private const val NOTE = "note"
+        private const val WITHHELD = "withheld"
 
         /** The header's value; one this app doesn't know yet still means the website isn't simply on. */
         fun mode(header: String?): AirMode = when (header?.trim()?.lowercase()) {

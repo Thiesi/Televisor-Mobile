@@ -47,8 +47,12 @@ class OffAirException(message: String, val since: Instant?, val note: String?) :
 
 /** What an answer from Televisor said about its switch (never a proxy's page, which says nothing). */
 sealed interface AirSignal {
-    /** An ordinary answer; [mode] is the switch's state from its header, null while Televisor is on. */
-    data class Answered(val mode: String?) : AirSignal
+    /**
+     * An ordinary answer; [mode] is the switch's state from its header, null while Televisor is on.
+     * [detail] is the minimal mode's header (`minimal`, `full`; null while everything is shown), and
+     * [signed] whether the request carried the app's token (then it may see more than the public).
+     */
+    data class Answered(val mode: String?, val detail: String? = null, val signed: Boolean = false) : AirSignal
 
     /** Refused: off, and this person may not use it meanwhile. */
     data class Refused(val error: OffAirException) : AirSignal
@@ -95,8 +99,25 @@ class FernseherApi(
     suspend fun day(date: LocalDate, etag: String? = null): Fetched<ApiDay> =
         get(url("days", date.toString()), etag, ApiDay.serializer())
 
-    suspend fun event(id: Long): ApiEventDetail =
-        fresh(get(url("events", id.toString()), null, ApiEventDetail.serializer()))
+    /**
+     * A programme's details. With the [token] of an account that has the downloads grant, Televisor's
+     * minimal mode still sends the broadcaster's description (the only call that carries the token
+     * without being an account call; any other token is simply read as none).
+     */
+    suspend fun event(id: Long, token: String? = null): ApiEventDetail {
+        val request = Request.Builder()
+            .url(url("events", id.toString()))
+            .header("Accept", "application/json")
+            .header("User-Agent", userAgent)
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
+            .build()
+        val response = readOnce(request)
+        return withContext(Dispatchers.IO) {
+            response.use { r ->
+                fresh(read(r, ApiEventDetail.serializer())).copy(withheld = r.header(DETAIL_HEADER)?.trim() == "minimal")
+            }
+        }
+    }
 
     /** Upcoming programmes (running now and later), or the archive with [past]; [query] or [genres] needed. */
     suspend fun search(query: String, genres: List<String> = emptyList(), past: Boolean = false): ApiSearchResult =
@@ -366,7 +387,7 @@ class FernseherApi(
     /** One request; an answer that went through (304 included) tells [onAir] the switch's state. */
     private suspend fun exchange(request: Request): Response {
         val response = http.newCall(request).await()
-        if (response.code < 400) onAir(AirSignal.Answered(response.header(OFF_AIR_HEADER)))
+        if (response.code < 400) onAir(answered(response))
         return response
     }
 
@@ -378,6 +399,12 @@ class FernseherApi(
         )
         else -> throw error(response)
     }
+
+    private fun answered(response: Response) = AirSignal.Answered(
+        response.header(OFF_AIR_HEADER),
+        response.header(DETAIL_HEADER),
+        response.request.header("Authorization") != null,
+    )
 
     private fun error(response: Response): ApiException {
         val body = runCatching { response.body.string() }.getOrDefault("")
@@ -392,7 +419,7 @@ class FernseherApi(
                 onAir(AirSignal.Refused(refused))
                 return refused
             }
-            onAir(AirSignal.Answered(response.header(OFF_AIR_HEADER)))
+            onAir(answered(response))
         }
         if (response.code == 412) {
             val current = runCatching { ApiJson.parseToJsonElement(body).jsonObject["current"]?.toString() }.getOrNull()
@@ -420,6 +447,9 @@ class FernseherApi(
 
         /** The switch's state on every API answer while Televisor isn't simply on: `off` or `app-only`. */
         const val OFF_AIR_HEADER = "X-Televisor-Off-Air"
+
+        /** The minimal mode's state on every API answer while it is on: `minimal` (withheld here) or `full`. */
+        const val DETAIL_HEADER = "X-Televisor-Detail"
     }
 }
 

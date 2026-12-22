@@ -62,7 +62,6 @@ object OffAirTags {
     const val RETRY = "off_air_retry"
     const val SIGN_IN = "off_air_sign_in"
     const val SIGN_OUT = "off_air_sign_out"
-    const val NO_ACCESS = "off_air_no_access"
 }
 
 /** How often the off-air page asks Televisor again while it is shown (Televisor's own Retry-After). */
@@ -172,18 +171,12 @@ fun OffAirScreen(
             }
             when {
                 working -> Text(stringResource(R.string.account_working), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
+                // The owner's choice: nothing here says that Televisor goes on for some accounts.
                 account is AccountState.SignedIn -> {
                     Text(stringResource(R.string.account_signed_in, account.label), style = MaterialTheme.typography.bodyLarge, color = StationColors.Text)
-                    Text(
-                        stringResource(UiR.string.off_air_no_access),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = StationColors.TextMuted,
-                        modifier = Modifier.testTag(OffAirTags.NO_ACCESS),
-                    )
                     StationButton(stringResource(R.string.account_sign_out), onSignOut, Modifier.testTag(OffAirTags.SIGN_OUT), kind = ButtonKind.Secondary)
                 }
                 else -> {
-                    Text(stringResource(UiR.string.off_air_access), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
                     StationButton(stringResource(R.string.account_sign_in), onSignIn, Modifier.testTag(OffAirTags.SIGN_IN), kind = ButtonKind.Secondary)
                 }
             }

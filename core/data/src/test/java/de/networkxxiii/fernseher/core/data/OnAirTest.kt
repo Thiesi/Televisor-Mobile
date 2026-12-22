@@ -100,6 +100,25 @@ class OnAirTest {
     }
 
     @Test
+    fun theDaysAreReadAgainOnlyWhenThePublicsDescriptionsComeOrGo() {
+        var changes = 0
+        val onAir = onAir().also { it.detailChanged = { changes++ } }
+        // The first answer only says how things are.
+        onAir.seen(AirSignal.Answered(null, "minimal"))
+        assertEquals(0, changes)
+        onAir.seen(AirSignal.Answered(null, "minimal"))
+        // An account's own answer may see more: it says nothing about the public's.
+        onAir.seen(AirSignal.Answered(null, "full", signed = true))
+        assertEquals(0, changes)
+        onAir.seen(AirSignal.Answered(null, null))
+        assertEquals(1, changes)
+        // Remembered across a restart: switched on again meanwhile is a change.
+        val again = onAir().also { it.detailChanged = { changes++ } }
+        again.seen(AirSignal.Answered(null, "minimal"))
+        assertEquals(2, changes)
+    }
+
+    @Test
     fun theBackgroundCheckWaitsLongerEachTime() {
         assertEquals(Duration.ofMinutes(10), OnAirWorker.delay(0))
         assertEquals(Duration.ofMinutes(20), OnAirWorker.delay(1))

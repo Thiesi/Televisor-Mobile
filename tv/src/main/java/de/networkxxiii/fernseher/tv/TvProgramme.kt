@@ -111,7 +111,7 @@ class TvProgrammeViewModel(app: Application) : AndroidViewModel(app) {
         loading = viewModelScope.launch {
             _cached.value = data.guide.programme(programme)
             _details.value = try {
-                TvDetails.Loaded(data.api.event(programme))
+                TvDetails.Loaded(data.api.event(programme, data.eventToken()))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -258,7 +258,11 @@ fun TvProgrammeContent(
                 modifier = Modifier.width(760.dp).testTag(TvTags.NOTE),
             )
         }
-        TvDescription(description.ifEmpty { stringResource(R.string.tv_programme_no_description) })
+        TvDescription(
+            description.ifEmpty {
+                stringResource(if (detail?.withheld == true) de.networkxxiii.fernseher.core.ui.R.string.description_withheld else R.string.tv_programme_no_description)
+            },
+        )
     }
     // The first button takes the focus once the page has its programme, and again when Play appears.
     LaunchedEffect(id, media.isEmpty(), title != null) { runCatching { first.requestFocus() } }

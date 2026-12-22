@@ -7,6 +7,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -121,6 +122,8 @@ data class ApiEventDetail(
     val parallel: List<String> = emptyList(),
     val media: List<ApiMedia> = emptyList(),
     val reviews: List<ApiReview> = emptyList(),
+    /** Televisor withheld the broadcaster's description (its minimal mode): not that none was sent. */
+    @Transient val withheld: Boolean = false,
 )
 
 @Serializable

@@ -111,7 +111,8 @@ class OffAirTest {
         waitFor(OffAirTags.SCREEN)
         compose.onNodeWithText("OFF AIR").assertIsDisplayed()
         compose.onNodeWithText("Televisor is taking a break. We'll be back shortly.", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Accounts with access can sign in and keep using Televisor.").performScrollTo().assertIsDisplayed()
+        // Nothing says that Televisor goes on for some accounts.
+        compose.onNodeWithText("access", substring = true, ignoreCase = true).assertDoesNotExist()
     }
 }
 
@@ -126,9 +127,9 @@ class OffAirSignedInTest {
 
     @Test
     @Config(qualifiers = "de")
-    fun anAccountWithoutAccessIsToldSoAndMaySignOut() {
+    fun anAccountWithoutAccessMaySignOut() {
         compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(OffAirTags.SCREEN)).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag(OffAirTags.NO_ACCESS).performScrollTo().assertTextContains("Dein Konto hat während der Pause keinen Zugang.")
+        compose.onNodeWithText("Zugang", substring = true).assertDoesNotExist()
         compose.onNodeWithTag(OffAirTags.SIGN_OUT).performScrollTo().assertIsDisplayed()
         // Refused is no sign-out: the token stays.
         compose.onNodeWithTag(OffAirTags.SIGN_IN).assertDoesNotExist()

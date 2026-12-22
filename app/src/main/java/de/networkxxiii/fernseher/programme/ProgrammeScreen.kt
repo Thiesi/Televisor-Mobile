@@ -112,6 +112,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 
 object ProgrammeTags {
+    const val NO_DESCRIPTION = "programme_no_description"
     const val SCREEN = "screen_programme"
     const val BACK = "programme_back"
     const val TITLE = "programme_title"
@@ -207,7 +208,7 @@ class ProgrammeViewModel(app: Application, private val handle: SavedStateHandle)
         _details.value = Details.Loading
         viewModelScope.launch {
             _details.value = try {
-                Details.Loaded(data.api.event(id))
+                Details.Loaded(data.api.event(id, data.eventToken()))
             } catch (e: IOException) {
                 Details.Missing(e.toDetailError())
             } catch (e: SerializationException) {
@@ -324,7 +325,7 @@ fun ProgrammeScreen(
     }
     // The person's downloads of these Mediathek entries, while signed in (they look again while one runs).
     val signedIn by vm.signedIn.collectAsStateWithLifecycle()
-    // Signed in without the grant for downloads: nothing of them on the page (not even the sign-in note).
+    // Without the grant for downloads (signed out included): nothing of them on the page.
     val allowed by vm.downloadsAllowed.collectAsStateWithLifecycle()
     val mediaIds = (details as? Details.Loaded)?.detail?.media.orEmpty().take(6).map { it.id }
     val downloadFlow = remember(lang, mediaIds, signedIn) {
@@ -340,7 +341,7 @@ fun ProgrammeScreen(
         else -> emptyList()
     }.groupBy { it.media }
     ProgrammeContent(
-        downloads = if (signedIn && !allowed) null else MediaDownloads(
+        downloads = if (!signedIn || !allowed) null else MediaDownloads(
             signedIn = signedIn,
             have = have,
             busy = downloadBusy,
@@ -560,7 +561,12 @@ fun ProgrammeContent(
             if (basics.description.isNotEmpty()) {
                 Text(basics.description, style = MaterialTheme.typography.bodyLarge, color = StationColors.Text)
             } else if (detail != null) {
-                Text(stringResource(R.string.programme_no_description), style = MaterialTheme.typography.bodyMedium, color = StationColors.TextMuted)
+                Text(
+                    stringResource(if (detail.withheld) de.networkxxiii.fernseher.core.ui.R.string.description_withheld else R.string.programme_no_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StationColors.TextMuted,
+                    modifier = Modifier.testTag(ProgrammeTags.NO_DESCRIPTION),
+                )
             }
         }
 
@@ -742,14 +748,6 @@ private fun MediaCard(
                 }
                 if (downloads != null && downloads.signedIn) MediaDownloadRow(m, downloads)
             }
-        }
-        if (downloads != null && !downloads.signedIn && media.take(6).any { it.downloads.isNotEmpty() }) {
-            Text(
-                stringResource(R.string.library_sign_in_needed),
-                style = MaterialTheme.typography.bodySmall,
-                color = StationColors.TextMuted,
-                modifier = Modifier.testTag(ProgrammeTags.SIGN_IN_FOR_DOWNLOADS),
-            )
         }
     }
 }
