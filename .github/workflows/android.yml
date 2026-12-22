@@ -86,14 +86,26 @@ jobs:
           emulator-build: '16740729'
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           disable-animations: true
-          pre-emulator-launch-script: python3 -B .github/scripts/pin_emulator_image.py
-          script: ./gradlew :app:connectedDebugAndroidTest --max-workers=2
+          pre-emulator-launch-script: |
+            python3 -B .github/scripts/pin_emulator_image.py
+            sh .github/scripts/early_logcat.sh "$GITHUB_WORKSPACE/emulator-logcat.txt"
+          # The API 35 image sometimes had a system window take the focus right after boot, so the first
+          # journey found its window without focus (RootViewWithoutFocusException, 2026-12-18 twice and
+          # 2026-12-22). Error dialogs (a system app "isn't responding") are kept from opening, open system
+          # dialogs closed, and who has the focus is logged before the tests and after a failure.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+            sh .github/scripts/focus.sh before
+            ./gradlew :app:connectedDebugAndroidTest --max-workers=2 || { sh .github/scripts/focus.sh after; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: journey-reports-api${{ matrix.api }}
           retention-days: 7
-          path: app/build/reports/androidTests/
+          path: |
+            app/build/reports/androidTests/
+            emulator-logcat.txt
 
   # The TV journey (M6) on the Android TV and Google TV emulators, by remote key presses only.
   tv-journey:
