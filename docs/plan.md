@@ -216,7 +216,7 @@ The website added past plans, kept searches and removing a pick in one call (rel
 | 9.12 | **Descriptions that Televisor leaves out** (2026-12-22): the programme page says "Die Beschreibung wird gerade nicht angezeigt." / "The description isn't shown at the moment." instead of "none was broadcast". | Tests. |
 | 9.13 | **The sources of the programme data named** (the owner's wish, 2026-12-22, for the website and the app): "Quellen der Programmdaten: ARD und ZDF." / "Sources of the programme data: ARD and ZDF." in the "Programmdaten" part of the settings on the phone and the TV, seen without signing in. Text only, no broadcaster logos. | Tests (phone at 320 dp, TV), screenshots. |
 
-9.11 and 9.12 ship as 1.1.0 (versionCode 15, the owner's word, 2026-12-22).
+9.11 and 9.12 ship as 1.1.0 (versionCode 15, the owner's word, 2026-12-22). 9.13 ships as 1.1.1 (versionCode 16, the owner's word, 2026-12-22).
 
 ### M7: Public release
 
