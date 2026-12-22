@@ -215,6 +215,8 @@ The website added past plans, kept searches and removing a pick in one call (rel
 | 9.11 | **A page for when Televisor takes a break** (the owner's go, 2026-12-22): when Televisor says so, the app shows a full-screen "Sendepause" / "Off air" page on the phone and the TV with its note and since when, instead of an error. It asks again every ten minutes and on "Try again"; a restart meanwhile shows the page again. Widgets say so too; reminders already set still come. | Tests (phone, TV, widgets, restart). |
 | 9.12 | **Descriptions that Televisor leaves out** (2026-12-22): the programme page says "Die Beschreibung wird gerade nicht angezeigt." / "The description isn't shown at the moment." instead of "none was broadcast". | Tests. |
 
+9.11 and 9.12 ship as 1.1.0 (versionCode 15, the owner's word, 2026-12-22).
+
 ### M7: Public release
 
 Started 2026-12-19 on the owner's word: Europe-wide (all European countries Play offers), first public version 1.0.0 (versionCode 14, no code change from 0.12.1).
