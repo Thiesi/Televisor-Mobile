@@ -4,7 +4,7 @@ The NETWORK XXIII TV guide for Android phones and Android TV, backed by the Tele
 
 No frelling ads, no tracking, no third-party SDKs. It works without an account; signing in only adds sync with the website.
 
-Status: released for Android 8.0 and later, on phones and Android TV. Download: <https://televisor.networkxxiii.de/app>. Google Play will follow.
+Status: released for Android 8.0 and later, on phones and Android TV. Download: <https://televisor.networkxxiii.de/app>.
 
 The programme data comes from ARD and ZDF. Televisor is a non-commercial service and is not affiliated with either of them.
 
